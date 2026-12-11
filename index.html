@@ -4403,8 +4403,9 @@ function settingsHTML(){
   <div class="sec"><b>数据</b><p class="note">${cloud?'保存在你的账号里，换设备登录也能用。为了打开更快，这台设备的浏览器里会留一份上次的列表。':S.mode==='phone'?'全部保存在这台手机里，不经过任何服务器。删掉主屏幕上的这个 App，或在设置里清除 Safari 网站数据，数据会一起删掉，请定期做完整备份，存到“文件”或 iCloud 云盘。':'只保存在这个浏览器里，请定期导出备份。'}${S.info?' '+esc(S.info):''}</p>
     <p class="note"${backupDue()?' style="color:var(--warn)"':''}>${backupAge()<0?'这台设备上还没有做过完整备份。':backupAge()===0?'今天已做过完整备份。':'上次完整备份是 '+backupAge()+' 天前。'}${backupDue()?'建议现在导出一份。':''}</p>
     <div class="acts"><button class="btn" data-act="exp-json">完整备份</button><button class="btn" data-act="exp-p">房源表 CSV</button><button class="btn" data-act="exp-c">客户表 CSV</button><label class="btn" for="imp">导入备份</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
-    <p class="note" style="margin-top:10px">和同事互通房源：一方点“导出房源给同事”，把文件发过去，对方点上面的“导入备份”选这个文件。只合并房源和照片，新增的加进来，同一套以改得晚的为准；客户、代办和设置都不会动，自己删掉的房源也不会被加回来。文件里有业主电话和底价，只发给自己人。</p>
-    <div class="acts"><button class="btn" data-act="exp-share">导出房源给同事</button></div></div>
+    <p class="note" style="margin-top:10px">和同事互通房源：一方导出，把文件发过去，对方点上面的“导入备份”选这个文件。只合并房源和照片，新增的加进来，同一套以改得晚的为准，对方文件里没有的资料保留你自己的；客户、代办和设置都不会动，自己删掉的房源也不会被加回来。</p>
+    <p class="note">“导出房源给同事”是完整资料，含业主电话、底价、钥匙和密码，只发给一起跟进的自己人。“只导出基础信息”去掉房号、业主、底价、钥匙和密码、成交要点和备注，只留小区、户型、面积、价格、照片这类。</p>
+    <div class="acts"><button class="btn" data-act="exp-share">导出房源给同事</button><button class="btn" data-act="exp-share-basic">只导出基础信息</button></div></div>
   ${S.phone?'':`<div class="sec"><b>共享</b><p class="note">${cloud?'你邀请的人只能看到房源的小区、区域、户型、面积、价格、楼层、朝向、装修、年份、状态和照片。生成推广内容时，房源的基础资料会发送给 Claude，不含房号、业主和钥匙信息。房号、业主电话、钥匙和密码、登记资料和成交要点（业权、按揭、发票价、底价、业主心态等）、备注、委托、客户和跟进只有你能看到。单套房可在编辑页的“更多信息”里关闭对外展示。':'登录后才能共享。'}</p>${cloud?'<div><button class="btn" data-act="resync">重新同步共享房源</button></div>':''}</div>`}
   <div class="sec"><b>精简显示</b><p class="note">关掉用不上的功能和不需要问的登记项目，界面会更短。随时可以再打开，已录入的资料不会丢。</p>
     <span class="note">列表每行下面的“电话 / 记一笔”</span>
@@ -5562,18 +5563,20 @@ async function exportAll(){
   download('房源手账备份_'+stamp()+'.json',JSON.stringify({version:4,exported:new Date().toISOString(),cfg:{...S.cfg,me:myCard()},items},null,1),()=>{try{localStorage.setItem('fy_backup',String(Date.now()))}catch(e){}render()});
 }
 /* Listings passed between colleagues: only listings and their photos, no clients, 代办 or settings. On import the copy changed
-   last wins; a listing deleted on this phone stays deleted, and nothing here is removed. */
-async function exportShare(){
+   last wins, field by field over what this phone has, so a copy without the owner's details never wipes them here; a listing
+   deleted on this phone stays deleted, and nothing here is removed. basic: only what a colleague's shared view shows (PUB),
+   without the 房号, owner, 底价, keys and passwords, 成交要点 or notes. */
+async function exportShare(basic){
   const items=[],ps=props();
   if(!ps.length){toast('还没有房源可以导出');return}
-  toast('正在准备房源同步文件…');
-  ps.forEach(p=>items.push(p));
+  toast(basic?'正在准备房源基础信息…':'正在准备房源同步文件…');
+  ps.forEach(p=>items.push(basic?{...pubOf(p),created:p.created||0,updated:p.updated||0}:p));
   for(const p of ps){
     if(col&&!p.thumb)continue;
     try{(await ensurePhotos(p.id)).forEach(i=>items.push({kind:'i',id:i.id,pid:i.pid,data:i.data,created:i.created||0}))}catch(e){}
   }
   const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
-  download('房源同步_'+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,exported:new Date().toISOString(),from:who,items},null,1));
+  download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,exported:new Date().toISOString(),from:who,items},null,1));
 }
 function importShare(j){
   let add=0,upd=0,keep=0;const got=new Set();
@@ -5581,13 +5584,13 @@ function importShare(j){
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
     const cur=S.items.get(o.id);
     if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){keep++;return}
-    put({...o},{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
+    put({...(cur||{}),...o},{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
   });
   (j.items||[]).forEach(i=>{if(i&&i.id&&i.kind==='i'&&got.has(i.pid)&&okPhoto(i)){const p=S.items.get(i.pid);if(p){savePhoto(i,p);S.phLoaded.delete(i.pid);S.ph.delete(i.pid)}}});
   toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+(keep?'；'+keep+' 套你这边改得更晚或已删除，没有覆盖':''):keep?'没有要更新的：这 '+keep+' 套你这边都是最新的':'文件里没有房源');
   render();
 }
-const WRITES=['dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share'];
+const WRITES=['dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic'];
 /* A price change is logged and remembered so a reduction can be announced. Returns true when the price went down. */
 function notePriceChange(prev,o){
   if(o.kind==='p'&&prev&&has(prev.price)&&has(o.price)&&Number(prev.price)!==Number(o.price)&&prev.deal===o.deal){
@@ -6310,7 +6313,8 @@ document.addEventListener('click',e=>{
     else if(a==='sample')sampleData();
     else if(a==='clear-sample'){all().filter(o=>o.sample&&(o.kind==='p'||o.kind==='c')).forEach(o=>del(o.id));render();toast('已清除示例数据')}
     else if(a==='exp-json')exportAll();
-    else if(a==='exp-share')exportShare();
+    else if(a==='exp-share')exportShare(false);
+    else if(a==='exp-share-basic')exportShare(true);
     else if(a==='exp-p')exportP();
     else if(a==='exp-c')exportC();
     return;
