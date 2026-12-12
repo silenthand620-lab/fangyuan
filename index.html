@@ -4401,6 +4401,8 @@ function settingsHTML(){
   const cloud=S.mode==='cloud',hasSample=live().some(o=>o.sample),tr=trashed();
   return `<div class="sh-head"><div><h3>设置</h3><p>${props().length} 套房源 · ${clients().length} 位客户</p></div></div>
   <div class="sec"><b>数据</b><p class="note">${cloud?'保存在你的账号里，换设备登录也能用。为了打开更快，这台设备的浏览器里会留一份上次的列表。':S.mode==='phone'?'全部保存在这台手机里，不经过任何服务器。删掉主屏幕上的这个 App，或在设置里清除 Safari 网站数据，数据会一起删掉，请定期做完整备份，存到“文件”或 iCloud 云盘。':'只保存在这个浏览器里，请定期导出备份。'}${S.info?' '+esc(S.info):''}</p>
+    <p class="note" style="margin-top:2px"><b>两边同步房源</b>（Claude 版和手机本地版之间，自己用）：在录了新房源的一边点“复制房源”，切到另一边点“粘贴同步”。只合并房源和最近改过的照片，同一套以改得晚的为准，客户、代办和设置不动。</p>
+    <div class="acts"><button class="btn pri" data-act="sync-copy">复制房源</button><button class="btn" data-act="sync-paste">粘贴同步</button></div>
     <p class="note"${backupDue()?' style="color:var(--warn)"':''}>${backupAge()<0?'这台设备上还没有做过完整备份。':backupAge()===0?'今天已做过完整备份。':'上次完整备份是 '+backupAge()+' 天前。'}${backupDue()?'建议现在导出一份。':''}</p>
     <div class="acts"><button class="btn" data-act="exp-json">完整备份</button><button class="btn" data-act="exp-p">房源表 CSV</button><button class="btn" data-act="exp-c">客户表 CSV</button><label class="btn" for="imp">导入备份</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
     <p class="note" style="margin-top:10px">和同事互通房源：一方导出，把文件发过去，对方点上面的“导入备份”选这个文件。只合并房源和照片，新增的加进来，同一套以改得晚的为准，对方文件里没有的资料保留你自己的；客户、代办和设置都不会动，自己删掉的房源也不会被加回来。</p>
@@ -4518,6 +4520,7 @@ function renderSheet(force){
   else if(S.sheet.type==='appt')html=apptHTML();
   else if(S.sheet.type==='settings')html=settingsHTML();
   else if(S.sheet.type==='batch')html=batchHTML();
+  else if(S.sheet.type==='paste-sync')html=`<div class="sh-head"><div><h3>粘贴同步</h3><p>没能直接读到剪贴板：长按下面的框，点“粘贴”，再点“同步”</p></div></div><textarea id="syncin" rows="6" placeholder="长按这里，点“粘贴”"></textarea><div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="sync-go">同步</button></div>`;
   else if(S.sheet.type==='text')html=`<div class="sh-head"><div><h3>房源清单</h3><p>自动复制没成功，请长按下面的文字手动复制</p></div></div><pre class="copy" id="tout">${esc(S.sheet.text)}</pre><div class="foot"><button class="btn" data-act="close">关闭</button><button class="btn pri" data-act="text-copy">再试一次复制</button></div>`;
   else html=formHTML(S.sheet);
   sh.innerHTML=html;sh.dataset.key=key;sh.dataset.type=S.sheet.type;sh.classList.toggle('tall',S.sheet.type==='detail');
@@ -5605,6 +5608,37 @@ async function exportShare(basic){
   const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
   download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,exported:new Date().toISOString(),from:who,items},null,1));
 }
+/* The agent's own two copies (Claude and the phone edition) kept in step through the clipboard: one tap on each side, no file.
+   All listings go across, with photos only for listings changed since the last copy (or the past two weeks), kept under about
+   3 MB; the paste merges exactly like a colleague's file. The clipboard is emptied after a paste, since it held owners' phones. */
+async function syncCopy(){
+  const ps=props();if(!ps.length){toast('还没有房源可以同步');return}
+  let last=0;try{last=+(localStorage.getItem('hs_sync_out')||0)||0}catch(e){}
+  const since=Math.min(last,Date.now()-14*864e5),items=ps.slice();
+  let size=JSON.stringify(items).length,skipped=0;
+  for(const p of ps.filter(p=>(p.updated||0)>=since).sort(byUpdated)){
+    if(col&&!p.thumb)continue;
+    let ph=[];try{ph=await ensurePhotos(p.id)}catch(e){}
+    const add=ph.map(i=>({kind:'i',id:i.id,pid:i.pid,data:i.data,created:i.created||0})),n=add.reduce((a,x)=>a+String(x.data||'').length,0);
+    if(size+n>3e6){if(add.length)skipped++;continue}
+    items.push(...add);size+=n;
+  }
+  const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),from:'',items});
+  try{await navigator.clipboard.writeText(text);try{localStorage.setItem('hs_sync_out',String(Date.now()))}catch(e){}
+    toast('已复制 '+ps.length+' 套房源'+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
+  catch(e){toast('复制没成功，改成导出文件');exportShare(false)}
+}
+function syncTry(t){
+  let j=null;try{j=JSON.parse(String(t||'').trim())}catch(e){}
+  if(!j||j.type!=='fy-listings')return false;
+  importShare(j);
+  try{navigator.clipboard.writeText('').catch(()=>{})}catch(e){}
+  return true;
+}
+async function syncPaste(){
+  let t='';try{t=await navigator.clipboard.readText()}catch(e){}
+  if(!syncTry(t)){S.sheet={type:'paste-sync'};renderSheet(true)}
+}
 function importShare(j){
   let add=0,upd=0,keep=0;const got=new Set();
   (j.items||[]).forEach(o=>{
@@ -5617,7 +5651,7 @@ function importShare(j){
   toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+(keep?'；'+keep+' 套你这边改得更晚或已删除，没有覆盖':''):keep?'没有要更新的：这 '+keep+' 套你这边都是最新的':'文件里没有房源');
   render();
 }
-const WRITES=['dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic'];
+const WRITES=['dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
 /* A price change is logged and remembered so a reduction can be announced. Returns true when the price went down. */
 function notePriceChange(prev,o){
   if(o.kind==='p'&&prev&&has(prev.price)&&has(o.price)&&Number(prev.price)!==Number(o.price)&&prev.deal===o.deal){
@@ -6341,6 +6375,9 @@ document.addEventListener('click',e=>{
     else if(a==='clear-sample'){all().filter(o=>o.sample&&(o.kind==='p'||o.kind==='c')).forEach(o=>del(o.id));render();toast('已清除示例数据')}
     else if(a==='exp-json')exportAll();
     else if(a==='exp-share')exportShare(false);
+    else if(a==='sync-copy')syncCopy();
+    else if(a==='sync-paste')syncPaste();
+    else if(a==='sync-go'){const t=($('#syncin')||{}).value||'';if(/fy-listings/.test(t)){closeSheet();if(!syncTry(t))toast('粘贴的内容不完整，回另一边再点一次“复制房源”')}else toast('粘贴的不是房源同步内容，回另一边点“复制房源”')}
     else if(a==='exp-share-basic')exportShare(true);
     else if(a==='exp-p')exportP();
     else if(a==='exp-c')exportC();
