@@ -855,6 +855,8 @@ function pConflicts(p){
   if(has(p.floorPrice)&&has(p.price)&&Number(p.floorPrice)>Number(p.price))out.push({why:'底价 '+p.floorPrice+u+' 比报价 '+p.price+u+' 还高',how:'点“编辑”改一下报价或底价。'});
   if(noLoan(p)&&t.includes('可贷款'))out.push({why:'土地性质是'+p.landType+'，按不能按揭处理，卖点里却有“可贷款”',how:'文案和评论回复会说“不能按揭”，和卖点对不上。',tag:'可贷款'});
   if(isRent(p))TAX_TAGS.filter(x=>t.includes(x)).forEach(x=>out.push({why:'出租房源带了“'+x+'”，这是买卖时的税费条件',how:'出租文案用不上。',tag:x}));
+  /* The 村居 tag says one village while the name says another (found on 基头大路, 2026-12-12): filters and client matching go by the tag. */
+  if(p.village){const nm=String(p.name||''),hit=(S.cfg.vs||[]).find(v=>v&&v.length>=2&&v!==p.village&&nm.includes(v));if(hit&&!nm.includes(p.village))out.push({why:'名称里是“'+hit+'”，村居标签选的是“'+p.village+'”',how:'按村居筛选和匹配客户用的是标签，点“编辑”改一下。'})}
   return out;
 }
 function conflictBlock(p){
@@ -5412,7 +5414,7 @@ ${m.facts.map(x=>'- '+x).join('\n')}
 /* Answering one real comment: the commenter sorts himself into a lead, and the answer is the next post. It says whether the job can be done, where it tends to stick and what the agent does, then asks for the details; it does not hand over the checklist. */
 function daiQKind(q){
   const s=String(q||'');
-  return /整栋|全楼|一栋楼|整幢|业主.{0,6}(出资|出钱|一起)|自主更新|原拆原建/.test(s)?'整栋重建':/河涌|涌边|河边|涌口|水利.{0,4}(范围|管)/.test(s)&&/危房|危楼|翻建|重建|报建|拆|旧屋|老屋|老房/.test(s)?'河涌危房':/危房|危楼|老屋.{0,6}(重建|翻建|拆)|拆了重建|拆旧建新|翻建/.test(s)?'危房重建':/加名|去名|加个名|减名/.test(s)?'加名':/加建|违建|超面积|补办|搭建|加层|未报先建|没报建|没批先建/.test(s)?'违建':/面积.{0,4}(不一|对不上|不对|不符)/.test(s)?'面积不符':/同音|名字.{0,4}(不一|不对|写错|错了|对不上)|身份证.{0,4}(号码?)?.{0,4}(不一|不对|错|对不上)|15位/.test(s)?'证件不符':/香港|澳门|港澳|回乡证|外籍/.test(s)&&/继承|遗产|过世|去世|老人|房子/.test(s)?'港澳继承':/继承|遗嘱|去世|过世|老人走|走了|遗产/.test(s)?'继承':/赠与|赠送|送给|过给(儿子|女儿|子女|孩子)/.test(s)?'赠与':/离婚|析产|分家|分房/.test(s)?'析产':/杂证|村委.{0,2}证明|建房批文|集体土地使用证|没有房产证|只有土地证/.test(s)?'杂证':/确权|宅基证|宅基地.{0,6}(办证|登记|没证)/.test(s)?'确权':/换证|旧证|土地证|老证|房产证换/.test(s)?'旧证换证':/卖给(我|他|她)?(爸|妈|儿子|女儿|哥|弟|姐|妹|亲戚|自家)|亲属/.test(s)?'亲属买卖':/过户|买卖|卖给/.test(s)?'过户手续':'';
+  return /整栋|全楼|一栋楼|整幢|业主.{0,6}(出资|出钱|一起)|自主更新|原拆原建/.test(s)?'整栋重建':/河涌|涌边|河边|涌口|水利.{0,4}(范围|管)/.test(s)&&/危房|危楼|翻建|重建|报建|拆|旧屋|老屋|老房/.test(s)?'河涌危房':/危房|危楼|老屋.{0,6}(重建|翻建|拆)|拆了重建|拆旧建新|翻建/.test(s)?'危房重建':/加名|去名|加个名|减名/.test(s)?'加名':/加建|违建|超面积|补办|搭建|加层|未报先建|没报建|没批先建/.test(s)?'违建':/面积.{0,4}(不一|对不上|不对|不符)/.test(s)?'面积不符':/同音|名字.{0,4}(不一|不对|写错|错了|对不上)|身份证.{0,4}(号码?)?.{0,4}(不一|不对|错|对不上)|15位/.test(s)?'证件不符':/香港|澳门|港澳|回乡证|外籍/.test(s)&&/继承|遗产|过世|去世|老人走|老人的房|走了/.test(s)?'港澳继承':/继承|遗嘱|去世|过世|老人走|走了|遗产/.test(s)?'继承':/赠与|赠送|送给|过给(儿子|女儿|子女|孩子)/.test(s)?'赠与':/离婚|析产|分家|分房/.test(s)?'析产':/杂证|村委.{0,2}证明|建房批文|集体土地使用证|没有房产证|只有土地证/.test(s)?'杂证':/确权|宅基证|宅基地.{0,6}(办证|登记|没证)/.test(s)?'确权':/换证|旧证|土地证|老证|房产证换/.test(s)?'旧证换证':/卖给(我|他|她)?(爸|妈|儿子|女儿|哥|弟|姐|妹|亲戚|自家)|亲属/.test(s)?'亲属买卖':/过户|买卖|卖给/.test(s)?'过户手续':'';
 }
 const DAI_CONCL={'继承':'可以办，家里继承人意见一致会顺很多。','赠与':'可以办，但办之前先把税费算清楚。','亲属买卖':'可以办，价格和税费要先算清楚。','析产':'可以办，关键看房子有没有贷款、抵押。','旧证换证':'可以换，先看旧证和现状对不对得上。','违建':'要看未报先建的部分能不能处理，能处理的，可以补办手续再换证。','过户手续':'可以办，钱交出去之前先把房子查清楚。','加名':'可以办，加名之前先把出资讲清楚。','河涌危房':'在河涌管理范围内的，不能自己单独报建；先鉴定为危房，再由镇街统筹处理，可能原址重建，也可能安置。','危房重建':'可以申请，但要先批后建：符合一户一宅、在规划范围内，安全鉴定和建房审批都要走。','整栋重建':'符合条件的可以申请，前提是全楼业主商量一致，签约要达到 100%。','证件不符':'可以办，先把证上和身份证对不上的地方理顺，再换证或过户。','面积不符':'可以办，先测绘弄清差在哪，多出来的是未报先建的要先补办手续。','杂证':'要看你手上是哪种证明，有的可以补登记换新证，有的要先补手续。','确权':'要看宅基地手续和户口情况，符合条件的可以申请确权登记。','港澳继承':'可以办，人在港澳可以委托，港澳那边的文件要先办好证明手续。'};
 function daiReplyFacts(k){
@@ -5645,7 +5647,11 @@ function importShare(j){
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
     const cur=S.items.get(o.id);
     if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){keep++;return}
-    put({...(cur||{}),...o},{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
+    const m={...(cur||{}),...o};
+    /* Follow-ups written on either side are all kept: the newer copy wins field by field, but its log never wipes the other's. */
+    if(cur){const seen=new Set();m.logs=[...(o.logs||[]),...(cur.logs||[])].filter(x=>{const k=x&&(x.ts+'|'+x.t);if(!x||seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(b.ts||0)-(a.ts||0));
+      if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])]}
+    put(m,{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
   });
   (j.items||[]).forEach(i=>{if(i&&i.id&&i.kind==='i'&&got.has(i.pid)&&okPhoto(i)){const p=S.items.get(i.pid);if(p){savePhoto(i,p);S.phLoaded.delete(i.pid);S.ph.delete(i.pid)}}});
   toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+(keep?'；'+keep+' 套你这边改得更晚或已删除，没有覆盖':''):keep?'没有要更新的：这 '+keep+' 套你这边都是最新的':'文件里没有房源');
