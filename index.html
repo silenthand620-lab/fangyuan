@@ -802,7 +802,7 @@ ASK.forEach((x,i)=>{x.id=["c:purpose", "c:cat", "c:districts", "c:bmin+bmax", "c
 /* The user decides which checklist questions are worth asking; switched-off ones vanish from the checklist, call mode and owner message. */
 const askOn=x=>!S.cfg.askOff.includes(x.id);
 const ON=k=>!S.cfg.off.includes(k);
-const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
+const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['newm','待办里的“新房源对得上的客户”'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
 function offFields(){const on=new Set(),off=new Set();ASKP.forEach(x=>x[2].forEach(k=>(askOn(x)?on:off).add(k)));return new Set([...off].filter(k=>!on.has(k)))}
 
 /* Long question lists show the first five; the rest open on request. */
@@ -1353,7 +1353,7 @@ function matchBlock(o){
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
   const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o)})).sort((a,b)=>rank(b)-rank(a)).slice(0,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
-  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">按需求看全部 ${all} 套，挑几套发给客户</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb" data-act="match-copy" data-id="${esc(o.id)}">复制这 ${list.length} 套发给客户</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
+  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">按需求看全部 ${all} 套，挑几套发给客户</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb" data-act="pmatch-copy" data-id="${esc(o.id)}">复制这套发给客户</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb" data-act="match-copy" data-id="${esc(o.id)}">复制这 ${list.length} 套发给客户</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
 
 /* ---------- lists ---------- */
@@ -1673,9 +1673,9 @@ function todoHTML(){
   const soon=act.filter(o=>o.next&&diffDays(o.next)>0&&diffDays(o.next)<=7).sort((a,b)=>a.next<b.next?-1:1);
   const exp=props().filter(p=>pActive(p)&&p.expire&&diffDays(p.expire)<=30).sort((a,b)=>a.expire<b.expire?-1:1);
   const stale=act.filter(o=>!o.next&&Date.now()-lastTouch(o)>=STALE_DAYS*864e5&&!(o.kind==='c'&&o.stage==='C')).sort((a,b)=>staleRank(a)-staleRank(b)||lastTouch(a)-lastTouch(b));
-  const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue():[];
+  const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue():[],nm=newMatchDue();
   const inDeal=new Set(deals.map(d=>d.c.id)),dueShown=due.filter(o=>!inDeal.has(o.id));
-  if(!prog.length&&!dd.length&&!care.length&&!ofb.length&&!deals.length&&!ap.length&&!due.length&&!soon.length&&!exp.length&&!stale.length)return `<div class="empty"><div>没有待办。写跟进时选一个“下次跟进”日期，到期会出现在这里；超过 30 天没跟进的房源和客户也会自动列出。</div></div>`;
+  if(!prog.length&&!dd.length&&!care.length&&!ofb.length&&!deals.length&&!ap.length&&!due.length&&!soon.length&&!exp.length&&!stale.length&&!nm.length)return `<div class="empty"><div>没有待办。写跟进时选一个“下次跟进”日期，到期会出现在这里；超过 30 天没跟进的房源和客户也会自动列出。</div></div>`;
   let h='';
   if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const nx=progNext(p),pl=(progOf(p)[nx]||{}).plan;return row(p,pl?dueLabel(pl):`<span class="due">${esc(nx)}</span>`,true)}).join('')}`;
   if(dd.length)h+=`<h2>代办业务</h2>${dd.map(d=>{if(!daiOpen(d))return daiRow(d,'<span class="due">待收款</span>');return daiRow(d,dueLabel(daiFirstPlan(d)))}).join('')}`;
@@ -1683,6 +1683,7 @@ function todoHTML(){
   if(ap.length)h+=`<h2>带看安排</h2>${apptGroups(ap).map(apptGroupRow).join('')}`;
   if(ofb.length)h+=`<h2>带看后告诉业主</h2>${ofb.map(p=>row(p,`<span class="due${diffDays(iso(new Date(p.ofb)))<=-2?' warn':''}">${dayWord(p.ofb)}带看</span>`).replace('data-act="open"','data-act="open" data-tab="deal"')).join('')}`;
   if(dueShown.length)h+=`<h2>今天及逾期</h2>${dueShown.map(o=>row(o,dueLabel(o.next),true)).join('')}`;
+  if(nm.length)h+=`<h2>新房源对得上的客户</h2>${nm.slice(0,S.newAll?nm.length:6).map(newMatchRow).join('')}${nm.length>6&&!S.newAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="new-more">展开其余 ${nm.length-6} 套</button></div>`:''}`;
   if(soon.length)h+=`<h2>未来 7 天</h2>${soon.map(o=>row(o,dueLabel(o.next),true)).join('')}`;
   if(stale.length)h+=`<h2>超过 ${STALE_DAYS} 天没跟进</h2>${stale.slice(0,S.staleAll?stale.length:10).map(o=>row(o,`<span class="due warn">${lastTouch(o)?Math.floor((Date.now()-lastTouch(o))/864e5)+'天未跟进':'还没有跟进记录'}</span>`,true)).join('')}${stale.length>10&&!S.staleAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="stale-more">展开其余 ${stale.length-10} 条</button></div>`:''}`;
   if(care.length)h+=`<h2>交楼后问候</h2>${care.map(p=>row(p,`<span class="due">交楼满一个月</span>`).replace('data-act="open"','data-act="open" data-tab="deal"')).join('')}`;
@@ -3781,6 +3782,24 @@ function dropText(p){
 }
 const lastTouch=o=>Math.max(((o.logs||[])[0]||{}).ts||0,o.created||0);
 const STALE_DAYS=30;
+/* New listings (recorded here, or synced in from a colleague or the other version) during the last 7 days, with the clients who may want them and have not viewed, booked or bid on them. Drops off by itself after 7 days: nothing to tick. arr = when a synced listing arrived on this side. */
+const NEW_DAYS=7;
+const arrivedTs=p=>Math.max(p.created||0,p.arr||0);
+const isNewP=p=>Date.now()-arrivedTs(p)<NEW_DAYS*864e5;
+function newMatchDue(){
+  if(!ON('newm'))return [];
+  const cs=clients();
+  return props().filter(p=>!p.sample&&pActive(p)&&isNewP(p)).map(p=>({p,cs:cs.map(c=>({c,s:score(c,p)})).filter(x=>x.s>0&&!viewsOf(x.c).some(v=>v.pid===p.id)&&!apptsOf(x.c).some(a=>a.pid===p.id)&&!offersOf(x.c).some(o=>o.pid===p.id)).sort((a,b)=>b.s-a.s).map(x=>x.c)})).filter(x=>x.cs.length).sort((a,b)=>arrivedTs(b.p)-arrivedTs(a.p));
+}
+function newMatchRow(x){
+  const n=x.cs.length,chips=`<div class="fit">${x.cs.slice(0,4).map(c=>`<span>${esc(c.name)}</span>`).join('')}${n>4?`<span>等 ${n} 位</span>`:''}</div>`;
+  return row(x.p,`<span class="due">${n} 位客户</span>`,false,chips).replace('data-act="open"','data-act="open" data-tab="match"');
+}
+function newText(p){
+  return [`【${isNewP(p)?'新房源':'房源推荐'}】${placeOut(p)}${p.cat?' '+p.cat:''}`,specs(p,'out'),cTags(p).length?'卖点：'+cTags(p).join(' · '):'',
+    p.buildReq&&p.buildReq!=='不限'&&!isRent(p)?'报建'+p.buildReq:'',p.cat==='厂房'&&p.tradeMode&&!isRent(p)?'交易方式：'+p.tradeMode:'',rentOut(p)||'',
+    `${isRent(p)?'租金':'总价'} ${priceTxt(p)}${unitPrice(p)?'（'+unitPrice(p)+'）':''}`,'有兴趣可以约时间带您实地看房。'].filter(Boolean).map(safe).join('\n');
+}
 /* Order of the stale list: A clients and starred listings, then urgent sales, then B clients, then the rest. C clients are left out. */
 const staleRank=o=>o.kind==='p'?(o.star?0:o.mood==='急售'?1:3):(o.stage==='A'?0:o.stage==='B'?2:3);
 /* ---------- client text -> form ---------- */
@@ -5651,6 +5670,8 @@ function importShare(j){
     /* Follow-ups written on either side are all kept: the newer copy wins field by field, but its log never wipes the other's. */
     if(cur){const seen=new Set();m.logs=[...(o.logs||[]),...(cur.logs||[])].filter(x=>{const k=x&&(x.ts+'|'+x.t);if(!x||seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(b.ts||0)-(a.ts||0));
       if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])]}
+    /* arr: when it reached this side. Kept from this side on updates, so a listing you recorded never shows up as new because a colleague sent it back. */
+    if(!cur)m.arr=Date.now();else if(cur.arr)m.arr=cur.arr;else delete m.arr;
     put(m,{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
   });
   (j.items||[]).forEach(i=>{if(i&&i.id&&i.kind==='i'&&got.has(i.pid)&&okPhoto(i)){const p=S.items.get(i.pid);if(p){savePhoto(i,p);S.phLoaded.delete(i.pid);S.ph.delete(i.pid)}}});
@@ -6006,6 +6027,7 @@ document.addEventListener('click',e=>{
     }
     else if(a==='match-copy'){const c=S.items.get(id),arr=c?matchedProps(c):[];if(arr.length)copyOut(listText(arr),'已复制 '+arr.length+' 套房源清单，可以粘贴到微信')}
     else if(a==='drop-copy'){const p=S.items.get(id);if(p&&p.lastPrice)copyOut(dropText(p),'已复制降价通知，可以粘贴到微信')}
+    else if(a==='pmatch-copy'){const p=S.items.get(id);if(p)copyOut(newText(p),'已复制，可以粘贴到微信发给客户')}
     else if(a==='cparse')parseClient();
     else if(a==='text-copy'){const t=S.sheet.text;(async()=>{try{await navigator.clipboard.writeText(t);toast('已复制')}catch(e){toast('仍然无法自动复制，请长按文字手动复制')}})()}
     else if(a==='tagtoggle'){const v=el.dataset.v,i=S.formTags.indexOf(v);if(i>=0)S.formTags.splice(i,1);else S.formTags.push(v);renderTags()}
@@ -6103,6 +6125,7 @@ document.addEventListener('click',e=>{
     else if(a==='gen-run'){runGen(!!el.dataset.again);if(el.closest('.foot'))setTimeout(()=>{const g=$('#gout');if(g)g.scrollIntoView({block:'start',behavior:'smooth'})},80)}
     else if(a==='gen-copy'){const t=$('#'+el.dataset.v);(async()=>{try{await navigator.clipboard.writeText(t?t.textContent:'');toast('已复制')}catch(err){toast('复制失败，请长按文字手动复制')}})()}
     else if(a==='stale-more'){S.staleAll=true;render()}
+    else if(a==='new-more'){S.newAll=true;render()}
     else if(a==='misscar'){S.missCar=!S.missCar;render()}
     else if(a==='phones-open'){S.sheet={type:'phones'};renderSheet(true)}
     else if(a==='phones-match')phonesMatch();
