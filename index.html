@@ -2145,24 +2145,37 @@ const valTax=p=>valSorted(p).find(x=>x.k==='tax')||null;
 /* The bank that values it highest within the last 6 months: that is where the buyer can borrow the most. */
 const valBankBest=p=>valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v)[0]||null;
 const valLine=x=>valName(x)+' '+x.v+'万'+(x.d?'（'+mdTxt(x.d)+'）':'');
+/* How the valuer prices it: 商品房, shops and 联排别墅 by floor area; 单家、独栋别墅 (and 出租屋、厂房 that have land) by land area plus floor area; 地皮 by land area. */
+const valMode=p=>p.cat==='地皮'?'land':p.cat==='联排别墅'?'area':LIFE_CATS.includes(p.cat)||((p.cat==='出租屋'||p.cat==='厂房')&&Number(p.land)>0)?'both':'area';
+const yuanN=n=>Math.round(n).toLocaleString();
+const valCalc=x=>[x.lu&&x.la?'占地 '+yuanN(x.lu)+' 元/㎡ × '+x.la+'㎡':'',x.au&&x.aa?'建筑 '+yuanN(x.au)+' 元/㎡ × '+x.aa+'㎡':''].filter(Boolean).join(' + ');
+const valNum=id=>{const v=parseFloat((($('#'+id)||{}).value||'').replace(/[,，]/g,''));return v>0?v:0};
+function valSum(){const lu=valNum('vl_lu'),la=valNum('vl_la'),au=valNum('vl_au'),aa=valNum('vl_aa');return Math.round((lu*la+au*aa)/100)/100}
+function updateVal(){const el=$('#vl_sum');if(!el)return;const t=valSum();el.textContent=t?'合计 '+t+' 万':'填了单价和面积，这里自动算合计'}
 function valBlock(p){
   if(!SALE(p)||S.viewer)return '';
   const vs=valSorted(p),pr=Number(p.price);
   const diff=x=>{if(!pr)return '';const d=Math.round((x.v-pr)*100)/100;return d?'比报价'+(d>0?'高 ':'低 ')+Math.abs(d)+' 万':'和报价一样'};
-  return `<div class="sec"><b>核价记录</b>${vs.length?vs.slice(0,8).map(x=>{const m=valAgeM(x);return `<div class="row" style="padding:8px 0;align-items:center"><span class="mid"><span class="t">${esc(valName(x)+' '+x.v+'万')}</span><span class="m" style="white-space:normal">${esc([x.d?mdTxt(x.d)+(x.d.slice(0,4)!==String(new Date().getFullYear())?'（'+x.d.slice(0,4)+'年）':''):'',diff(x),x.r].filter(Boolean).join(' · '))}${m>=3?` · <span style="color:var(--warn)">已过 ${m} 个月，可能要重新核</span>`:''}</span></span><button class="chip" data-act="val-del" data-v="${esc(x.id)}" data-id="${esc(p.id)}" aria-label="删除这条核价">删除</button></div>`}).join(''):`<p class="note">税务核价和各家银行的评估价记在这里，税费测算、首付月供会自动带上；几家银行一比，就知道按揭客户走哪家贷得多。</p>`}
+  return `<div class="sec"><b>核价记录</b>${vs.length?vs.slice(0,8).map(x=>{const m=valAgeM(x);return `<div class="row" style="padding:8px 0;align-items:center"><span class="mid"><span class="t">${esc(valName(x)+' '+x.v+'万')}</span><span class="m" style="white-space:normal">${esc([valCalc(x),x.d?mdTxt(x.d)+(x.d.slice(0,4)!==String(new Date().getFullYear())?'（'+x.d.slice(0,4)+'年）':''):'',diff(x),x.r].filter(Boolean).join(' · '))}${m>=3?` · <span style="color:var(--warn)">已过 ${m} 个月，可能要重新核</span>`:''}</span></span><button class="chip" data-act="val-del" data-v="${esc(x.id)}" data-id="${esc(p.id)}" aria-label="删除这条核价">删除</button></div>`}).join(''):`<p class="note">税务核价和各家银行的评估价记在这里，税费测算、首付月供会自动带上；几家银行一比，就知道按揭客户走哪家贷得多。</p>`}
     <div class="acts mact"><button class="qb" data-act="val-new" data-id="${esc(p.id)}">记一笔核价</button></div></div>`;
 }
 function valHTML(p){
-  const today=iso(new Date());
-  return `<div class="sh-head"><div><h3>记一笔核价</h3><p>${esc(p.name)} · 只有自己看得到</p></div></div>
+  const today=iso(new Date()),m=valMode(p),num=(id,lab,v)=>`<label class="fld" for="${id}"><span>${lab}</span><input id="${id}" type="text" inputmode="decimal" maxlength="9" value="${esc(v||'')}"></label>`;
+  return `<div class="sh-head"><div><h3>记一笔核价</h3><p>${esc(p.name)} · ${m==='both'?'占地单价 × 占地面积 + 建筑单价 × 建筑面积':m==='land'?'按占地面积单价':'按建筑面积单价'} · 只有自己看得到</p></div></div>
   <div class="fgrid">
     <label class="fld" for="vl_k"><span>哪种</span><select id="vl_k"><option value="bank">银行评估</option><option value="tax">税务核价</option></select></label>
-    <label class="fld" for="vl_v"><span>价格（万）</span><input id="vl_v" type="text" inputmode="decimal" maxlength="10"></label>
     <label class="fld" for="vl_b"><span>哪家银行（税务核价不用填）</span><input id="vl_b" type="text" maxlength="12" placeholder="如 建设银行"></label>
-    <label class="fld" for="vl_d"><span>哪天核的</span><input id="vl_d" type="date" value="${today}" max="${today}"></label>
-    <label class="fld w2" for="vl_r"><span>备注（可不填）</span><input id="vl_r" type="text" maxlength="40" placeholder="如 按170㎡评、找谁核的"></label>
   </div>
   <div class="qd">${VAL_BANKS.map(b=>`<button class="chip" data-act="val-bank" data-v="${b}">${b}</button>`).join('')}</div>
+  <div class="fgrid">
+    ${m!=='area'?num('vl_lu','占地单价（元/㎡）')+num('vl_la','占地面积（㎡）',Number(p.land)>0?p.land:''):''}
+    ${m!=='land'?num('vl_au','建筑面积单价（元/㎡）')+num('vl_aa','建筑面积（㎡）',Number(p.area)>0?p.area:''):''}
+  </div>
+  <p class="note" id="vl_sum">填了单价和面积，这里自动算合计</p>
+  <div class="fgrid">
+    <label class="fld" for="vl_d"><span>哪天核的</span><input id="vl_d" type="date" value="${today}" max="${today}"></label>
+    <label class="fld" for="vl_r"><span>备注（可不填）</span><input id="vl_r" type="text" maxlength="40" placeholder="如 按证上面积评"></label>
+  </div>
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="val-save" data-id="${esc(p.id)}">保存</button></div>`;
 }
 function compHTML(p){
@@ -6112,9 +6125,10 @@ document.addEventListener('click',e=>{
     else if(a==='val-bank'){$('#vl_b').value=el.dataset.v;$('#vl_k').value='bank'}
     else if(a==='val-save'){
       const p=S.items.get(id);if(!p)return;
-      const k=$('#vl_k').value==='tax'?'tax':'bank',v=parseFloat(($('#vl_v').value||'').replace(/[,，万]/g,'')),b=k==='bank'?($('#vl_b').value||'').trim():'',d=$('#vl_d').value||iso(new Date());
-      if(!(v>0&&v<1e5)){toast('价格按万填，比如 185');return}
-      const x={id:'v'+rid(),k,b,v:Math.round(v*100)/100,d:/^\d{4}-\d{2}-\d{2}$/.test(d)?d:iso(new Date()),r:($('#vl_r').value||'').trim(),ts:Date.now()};
+      const k=$('#vl_k').value==='tax'?'tax':'bank',lu=valNum('vl_lu'),la=valNum('vl_la'),au=valNum('vl_au'),aa=valNum('vl_aa'),v=valSum(),b=k==='bank'?($('#vl_b').value||'').trim():'',d=$('#vl_d').value||iso(new Date());
+      if((lu&&!la)||(au&&!aa)){toast('单价对应的面积也要填');return}
+      if(!(v>0&&v<1e5)){toast(valMode(p)==='land'?'填占地单价和占地面积':valMode(p)==='area'?'填建筑面积单价和建筑面积':'填占地单价和建筑单价（各自的面积）');return}
+      const x={id:'v'+rid(),k,b,v,lu:lu&&la?lu:0,la:lu&&la?la:0,au:au&&aa?au:0,aa:au&&aa?aa:0,d:/^\d{4}-\d{2}-\d{2}$/.test(d)?d:iso(new Date()),r:($('#vl_r').value||'').trim(),ts:Date.now()};
       const o={...p,vals:valsOf(p).concat([x])};
       /* The calculators follow the newest tax figure and the best recent bank valuation. */
       const useTax=k==='tax'&&valTax(o)===x;if(useTax)o.taxIn={...(p.taxIn||{}),bm:'total',base:String(x.v)};
@@ -6525,6 +6539,7 @@ document.addEventListener('input',e=>{
   if(S.sheet&&S.sheet.type==='appt')updateAppt();
   if(S.sheet&&S.sheet.type==='tax')updateTax();
   if(S.sheet&&S.sheet.type==='loan')updateLoan();
+  if(S.sheet&&S.sheet.type==='val')updateVal();
   if(S.sheet&&S.sheet.type==='route')updateRoute();
   if(e.target.id==='cw_q'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#cw_list [data-k]').forEach(b=>{b.hidden=!!q&&!b.dataset.k.includes(q)})}
   if(e.target.id==='q'){const was=S.q.trim()!=='';S.q=e.target.value;if(was!==(S.q.trim()!==''))render();else renderList()}
