@@ -2135,6 +2135,36 @@ function compBlock(p){
   return `<div class="sec"><b>同小区成交（自己记的）</b>${cs.length?cs.slice(0,6).map(c=>`<div class="row" style="padding:8px 0;align-items:center"><span class="mid"><span class="t">${esc(compLine(c))}</span><span class="m">${esc([diff(c),c.r].filter(Boolean).join(' · '))}</span></span><button class="chip" data-act="comp-del" data-v="${esc(c.id)}" data-id="${esc(p.id)}" aria-label="删除这条成交">删除</button></div>`).join(''):`<p class="note">听到${esc(p.name||'这个小区')}有人成交，记一笔。给业主的汇报会写上，谈价时心里有数。</p>`}
     <div class="acts mact"><button class="qb" data-act="comp-new" data-id="${esc(p.id)}">记一笔同小区成交</button></div></div>`;
 }
+/* ---------- 核价记录: the tax office's assessed price and each bank's valuation, with the date. The tax and loan calculators take them up, so a buyer on a mortgage gets his down payment straight away. Only the agent sees them. ---------- */
+const VAL_BANKS=['工商银行','农业银行','中国银行','建设银行','交通银行','邮储银行','顺德农商','招商银行'];
+const valsOf=p=>Array.isArray(p.vals)?p.vals:[];
+const valName=x=>x.k==='tax'?'税务核价':(x.b||'银行')+'评估';
+const valAgeM=x=>x.d?Math.floor((Date.now()-new Date(x.d+'T00:00:00').getTime())/(30.5*864e5)):0;
+const valSorted=p=>valsOf(p).slice().sort((a,b)=>String(b.d).localeCompare(String(a.d))||(b.ts||0)-(a.ts||0));
+const valTax=p=>valSorted(p).find(x=>x.k==='tax')||null;
+/* The bank that values it highest within the last 6 months: that is where the buyer can borrow the most. */
+const valBankBest=p=>valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v)[0]||null;
+const valLine=x=>valName(x)+' '+x.v+'万'+(x.d?'（'+mdTxt(x.d)+'）':'');
+function valBlock(p){
+  if(!SALE(p)||S.viewer)return '';
+  const vs=valSorted(p),pr=Number(p.price);
+  const diff=x=>{if(!pr)return '';const d=Math.round((x.v-pr)*100)/100;return d?'比报价'+(d>0?'高 ':'低 ')+Math.abs(d)+' 万':'和报价一样'};
+  return `<div class="sec"><b>核价记录</b>${vs.length?vs.slice(0,8).map(x=>{const m=valAgeM(x);return `<div class="row" style="padding:8px 0;align-items:center"><span class="mid"><span class="t">${esc(valName(x)+' '+x.v+'万')}</span><span class="m" style="white-space:normal">${esc([x.d?mdTxt(x.d)+(x.d.slice(0,4)!==String(new Date().getFullYear())?'（'+x.d.slice(0,4)+'年）':''):'',diff(x),x.r].filter(Boolean).join(' · '))}${m>=3?` · <span style="color:var(--warn)">已过 ${m} 个月，可能要重新核</span>`:''}</span></span><button class="chip" data-act="val-del" data-v="${esc(x.id)}" data-id="${esc(p.id)}" aria-label="删除这条核价">删除</button></div>`}).join(''):`<p class="note">税务核价和各家银行的评估价记在这里，税费测算、首付月供会自动带上；几家银行一比，就知道按揭客户走哪家贷得多。</p>`}
+    <div class="acts mact"><button class="qb" data-act="val-new" data-id="${esc(p.id)}">记一笔核价</button></div></div>`;
+}
+function valHTML(p){
+  const today=iso(new Date());
+  return `<div class="sh-head"><div><h3>记一笔核价</h3><p>${esc(p.name)} · 只有自己看得到</p></div></div>
+  <div class="fgrid">
+    <label class="fld" for="vl_k"><span>哪种</span><select id="vl_k"><option value="bank">银行评估</option><option value="tax">税务核价</option></select></label>
+    <label class="fld" for="vl_v"><span>价格（万）</span><input id="vl_v" type="text" inputmode="decimal" maxlength="10"></label>
+    <label class="fld" for="vl_b"><span>哪家银行（税务核价不用填）</span><input id="vl_b" type="text" maxlength="12" placeholder="如 建设银行"></label>
+    <label class="fld" for="vl_d"><span>哪天核的</span><input id="vl_d" type="date" value="${today}" max="${today}"></label>
+    <label class="fld w2" for="vl_r"><span>备注（可不填）</span><input id="vl_r" type="text" maxlength="40" placeholder="如 按170㎡评、找谁核的"></label>
+  </div>
+  <div class="qd">${VAL_BANKS.map(b=>`<button class="chip" data-act="val-bank" data-v="${b}">${b}</button>`).join('')}</div>
+  <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="val-save" data-id="${esc(p.id)}">保存</button></div>`;
+}
 function compHTML(p){
   const b=compBasis(p),thisM=iso(new Date()).slice(0,7);
   return `<div class="sh-head"><div><h3>记一笔同小区成交</h3><p>听来的也可以记，只有自己看得到</p></div></div>
@@ -4020,7 +4050,7 @@ function detailHTML(o){
       if(o.deal==='买房')h+=`<div class="acts mact"><button class="qb" data-act="elig-copy">复制资格查询指引</button></div>`;
     }
   }
-  else if(tab==='deal')h+=(isP?ofbBlock(o)+progBlock(o)+careBlock(o)+ownerNoteBlock(o):'')+updBtn(o)+noteBlock(o)+dealBlock(o)+(isP?compBlock(o):'')+(ON('views')?feedbackBlock(o):'');
+  else if(tab==='deal')h+=(isP?ofbBlock(o)+progBlock(o)+careBlock(o)+ownerNoteBlock(o):'')+updBtn(o)+noteBlock(o)+dealBlock(o)+(isP?valBlock(o)+compBlock(o):'')+(ON('views')?feedbackBlock(o):'');
   else if(tab==='need')h+=updBtn(o)+(askBlock(o)||'<p class="note">主要需求都已经了解到了。</p>')+(ON('views')?viewsBlock(o):'');
   else if(tab==='log')h+=logsBlock(o);
   else if(tab==='match')h+=(isP||!ON('plan')?'':planBlock(o))+(ON('neg')?negBlock(o):'')+(matchBlock(o)||'<p class="note">已结束的记录不再匹配。</p>')+(isActive(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:'');
@@ -4108,7 +4138,9 @@ const taxable=p=>p&&p.kind==='p'&&!isRent(p)&&TAX_CATS.includes(p.cat);
 function taxHTML(p){
   const t=p.taxIn||{},v=(x,d)=>esc(x!=null&&x!==''?x:(d!=null?d:''));
   const sel=(id,lab,opts,cur)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${opts.map(o=>`<option value="${esc(o[0])}"${String(cur)===String(o[0])?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+  const vt=valTax(p);
   return `<div class="sh-head"><div><h3>税费测算</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''} · 一次性付款</p></div></div>
+  ${vt?`<p class="note">核价记录：${esc(valLine(vt))}${valAgeM(vt)>=3?'，已过 '+valAgeM(vt)+' 个月，可能要重新核':''}</p>`:''}
   <div class="fgrid">
     ${sel('x_bm','核价方式',[['total','总价（万）'],['unit','面积单价（元/㎡）']],t.bm||'total')}
     <label class="fld" for="x_base"><span id="x_bl">${t.bm==='unit'?'核价单价 元/㎡':'核价总价 万'}</span><input id="x_base" type="number" inputmode="decimal" step="any" value="${v(t.base)}" placeholder="请填写核价"></label>
@@ -4221,7 +4253,9 @@ const wanOf=x=>(Math.round(x/100)/100)+'万';
 function loanHTML(p){
   const t=p.loanIn||{};
   const sel=(id,lab,arr,cur,suf)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${arr.map(v=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${v}${suf}</option>`).join('')}</select></label>`;
+  const vb=valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v);
   return `<div class="sh-head"><div><h3>首付月供</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''} · 商业贷款</p></div></div>
+  ${vb.length?`<p class="note">银行评估：${esc(vb.map(valLine).join('；'))}${vb.length>1?'。评估价按最高的'+esc(vb[0].b||'那家')+'填，可以改':''}</p>`:''}
   <div class="fgrid">
     <label class="fld" for="l_price"><span>总价 万</span><input id="l_price" type="number" inputmode="decimal" step="any" value="${esc(p.price)}"></label>
     <label class="fld" for="l_eval"><span>银行评估价 万（可不填）</span><input id="l_eval" type="number" inputmode="decimal" step="any" value="${esc(t.eval||'')}"></label>
@@ -4537,6 +4571,7 @@ function renderSheet(force){
   else if(S.sheet.type==='won'){const o=S.items.get(S.sheet.id);if(!o){S.sheet=null;return renderSheet()}html=wonHTML(o)}
   else if(S.sheet.type==='tax'){const o=S.items.get(S.sheet.id);if(!o){S.sheet=null;return renderSheet()}html=taxHTML(o)}
   else if(S.sheet.type==='comp'){const o=S.items.get(S.sheet.id);if(!o){S.sheet=null;return renderSheet()}html=compHTML(o)}
+  else if(S.sheet.type==='val'){const o=S.items.get(S.sheet.id);if(!o){S.sheet=null;return renderSheet()}html=valHTML(o)}
   else if(S.sheet.type==='loan'){const o=S.items.get(S.sheet.id);if(!o){S.sheet=null;return renderSheet()}html=loanHTML(o)}
   else if(S.sheet.type==='appt')html=apptHTML();
   else if(S.sheet.type==='settings')html=settingsHTML();
@@ -5669,7 +5704,8 @@ function importShare(j){
     const m={...(cur||{}),...o};
     /* Follow-ups written on either side are all kept: the newer copy wins field by field, but its log never wipes the other's. */
     if(cur){const seen=new Set();m.logs=[...(o.logs||[]),...(cur.logs||[])].filter(x=>{const k=x&&(x.ts+'|'+x.t);if(!x||seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(b.ts||0)-(a.ts||0));
-      if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])]}
+      if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])];
+      if(cur.vals||o.vals){const vs=new Map();[...(cur.vals||[]),...(o.vals||[])].forEach(x=>x&&x.id&&vs.set(x.id,x));m.vals=[...vs.values()]}}
     /* arr: when it reached this side. Kept from this side on updates, so a listing you recorded never shows up as new because a colleague sent it back. */
     if(!cur)m.arr=Date.now();else if(cur.arr)m.arr=cur.arr;else delete m.arr;
     put(m,{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
@@ -5678,7 +5714,7 @@ function importShare(j){
   toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+(keep?'；'+keep+' 套你这边改得更晚或已删除，没有覆盖':''):keep?'没有要更新的：这 '+keep+' 套你这边都是最新的':'文件里没有房源');
   render();
 }
-const WRITES=['dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
+const WRITES=['val-save','val-del','dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
 /* A price change is logged and remembered so a reduction can be announced. Returns true when the price went down. */
 function notePriceChange(prev,o){
   if(o.kind==='p'&&prev&&has(prev.price)&&has(o.price)&&Number(prev.price)!==Number(o.price)&&prev.deal===o.deal){
@@ -5873,7 +5909,7 @@ function saveForm(next){
   toast(o.kind==='c'?(hit?'已保存 · 匹配 '+hit+' 套':'已保存'):drop?(hit?'已降价 · '+hit+' 位客户可发降价通知':'已保存降价'):hit?'已保存 · '+hit+' 位客户可能感兴趣':'已保存');
 }
 /* Every way of closing (button, tapping outside, swiping down) goes back one level: a page opened from a detail returns to that detail. */
-const SUB_OF_DETAIL=['ans','upd','tax','comp','loan','route','link','linkoff','tpl','call','inq','quick','won','cwon'];
+const SUB_OF_DETAIL=['ans','upd','tax','comp','val','loan','route','link','linkoff','tpl','call','inq','quick','won','cwon'];
 function sheetParent(sh){
   if(!sh)return null;const t=sh.type;
   if(t==='form')return sh.id||null;
@@ -6072,6 +6108,20 @@ document.addEventListener('click',e=>{
     else if(a==='ans-cancel'||a==='upd-cancel')openDetail(S.sheet.id);
     else if(a==='tax-open'){S.sheet={type:'tax',id};renderSheet(true);updateTax()}
     else if(a==='comp-new'){S.sheet={type:'comp',id};S.resetTop=true;renderSheet(true)}
+    else if(a==='val-new'){S.sheet={type:'val',id};S.resetTop=true;renderSheet(true)}
+    else if(a==='val-bank'){$('#vl_b').value=el.dataset.v;$('#vl_k').value='bank'}
+    else if(a==='val-save'){
+      const p=S.items.get(id);if(!p)return;
+      const k=$('#vl_k').value==='tax'?'tax':'bank',v=parseFloat(($('#vl_v').value||'').replace(/[,，万]/g,'')),b=k==='bank'?($('#vl_b').value||'').trim():'',d=$('#vl_d').value||iso(new Date());
+      if(!(v>0&&v<1e5)){toast('价格按万填，比如 185');return}
+      const x={id:'v'+rid(),k,b,v:Math.round(v*100)/100,d:/^\d{4}-\d{2}-\d{2}$/.test(d)?d:iso(new Date()),r:($('#vl_r').value||'').trim(),ts:Date.now()};
+      const o={...p,vals:valsOf(p).concat([x])};
+      /* The calculators follow the newest tax figure and the best recent bank valuation. */
+      const useTax=k==='tax'&&valTax(o)===x;if(useTax)o.taxIn={...(p.taxIn||{}),bm:'total',base:String(x.v)};
+      if(k==='bank'){const best=valBankBest(o);if(best)o.loanIn={ratio:'30',years:'30',...(p.loanIn||{}),eval:String(best.v)}}
+      put(o);S.dtab.p='deal';openDetail(id);toast('已记下：'+valName(x)+' '+x.v+'万'+(useTax?'，税费测算已用上':k==='tax'?'，比最新一条早，税费测算仍按最新的':'，首付月供按近半年评估最高的一家算'));
+    }
+    else if(a==='val-del'){const p=S.items.get(id);if(p){put({...p,vals:valsOf(p).filter(x=>x.id!==el.dataset.v)});renderSheet(true);toast('已删除')}}
     else if(a==='comp-save'){
       const p=S.items.get(id),n=($('#cp_n').value||'').replace(/\s/g,''),pr=parseFloat(($('#cp_p').value||'').replace(/[,，]/g,'')),ar=parseFloat(($('#cp_a').value||'').replace(/[,，]/g,'')),m=$('#cp_m').value||iso(new Date()).slice(0,7);
       if(n.length<2){toast('写一下小区或村的名字');return}
