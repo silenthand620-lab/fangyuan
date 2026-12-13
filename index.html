@@ -3861,7 +3861,8 @@ const CLIENT_PROMPT=`下面是房产销售记下的一位买房或租房客户�
 "must": 上面标签之外的其他硬性要求
 "avoid": 明确不要的
 "decider": 谁做决定
-"oneHouse": 从 符合一户一宅、已有宅基地，不符合、非本地村民、不清楚 中选，没提到填 ""
+"cVillage": 客户户籍所在的村居（他是哪个村的村民），只填村名，如 "江义"；说的是想买哪个村的房不算，没提到填 ""
+"oneHouse": 从 符合一户一宅、已有宅基地，不符合、非本地村民、不清楚 中选（说有一户一宅资格、名下没有宅基地的填 符合一户一宅），没提到填 ""
 "quota": 本村固化额，从 有、没有、待查 中选，没提到填 ""
 "now": 客户目前的居住或经营情况
 "bmin": 预算下限，只填数字。买房单位万元，租房单位元/月
@@ -3878,6 +3879,30 @@ const CLIENT_PROMPT=`下面是房产销售记下的一位买房或租房客户�
 
 资料：
 `;
+/* 户籍村居 and 一户一宅 from the agent's words, e.g. "勒流江义村一户一宅资格" → 江义 + 符合一户一宅. The village must be one of the agent's own village tags, and is only taken from a phrase about where the client is registered or his homestead rights, not from where he wants to buy. Applied after the AI and after the simple rules alike. */
+function clientVillageIn(t){
+  const vs=(S.cfg.vs||[]).filter(v=>v&&v.length>=2).sort((a,b)=>b.length-a.length);
+  const ctx=/户籍|户口|村民|本村|一户一宅|宅基地|资格|固化额|分红|股份|原居民|本地人|(村|居)人|是.{0,8}(村|居|社区)(委会)?的/;
+  for(const cl of String(t||'').split(/[，,。；;\n]/)){if(!ctx.test(cl))continue;const v=vs.find(v=>cl.includes(v));if(v)return v}
+  return '';
+}
+function oneHouseIn(t){
+  const s=String(t||'');
+  if(/非本地|外地人|外地户口|不是本地|不是本村|非本村/.test(s))return '非本地村民';
+  if(/已有宅基地|已经有宅基地|有宅基地了|名下有宅基地|不符合一户一宅|(没有|没|无|冇)一户一宅|一户一宅.{0,3}(不符合|用过|用了|没有了)/.test(s))return '已有宅基地，不符合';
+  const i=s.indexOf('一户一宅');
+  if(i>=0)return /不清楚|不确定|待查|未知|唔知/.test(s.slice(Math.max(0,i-6),i+10))?'不清楚':'符合一户一宅';
+  if(/(名下)?(没有|没|无|冇)宅基地/.test(s))return '符合一户一宅';
+  return '';
+}
+function fixClientParse(t,r){
+  if(!r||typeof r!=='object'||Array.isArray(r))return r;
+  const vs=S.cfg.vs||[],cv=String(r.cVillage||'').replace(/(村委会|居委会|村民委员会|社区|村|居)$/,'').trim();
+  r.cVillage=(cv&&(vs.includes(cv)?cv:vs.find(v=>v.length>=2&&(cv.includes(v)||v.includes(cv)))))||clientVillageIn(t)||'';
+  if(!['符合一户一宅','已有宅基地，不符合','非本地村民','不清楚'].includes(r.oneHouse))r.oneHouse=oneHouseIn(t);
+  if(!r.cVillage)delete r.cVillage;if(!r.oneHouse)delete r.oneHouse;
+  return r;
+}
 async function parseClient(){
   const txt=$('#ctext').value.trim(),btn=$('#cbtn');
   if(!txt){toast('请先粘贴或说出客户资料');$('#ctext').focus();return}
@@ -3886,6 +3911,7 @@ async function parseClient(){
   if(sampleFn){try{r=await sampleFn.json(CLIENT_PROMPT+txt.slice(0,3000),{modelTier:'quick'})}catch(e){r=null}}
   const smart=!!(r&&typeof r==='object'&&!Array.isArray(r));
   if(!smart)r=localClient(txt);
+  r=fixClientParse(txt,r);
   if(!S.sheet||S.sheet.type!=='form'||S.sheet.kind!=='c'||!$('#cbtn'))return;
   btn.disabled=false;btn.textContent='识别并填入';
   let n=0;
@@ -4469,8 +4495,8 @@ function settingsHTML(){
   const cloud=S.mode==='cloud',hasSample=live().some(o=>o.sample),tr=trashed();
   return `<div class="sh-head"><div><h3>设置</h3><p>${props().length} 套房源 · ${clients().length} 位客户</p></div></div>
   <div class="sec"><b>数据</b><p class="note">${cloud?'保存在你的账号里，换设备登录也能用。为了打开更快，这台设备的浏览器里会留一份上次的列表。':S.mode==='phone'?'全部保存在这台手机里，不经过任何服务器。删掉主屏幕上的这个 App，或在设置里清除 Safari 网站数据，数据会一起删掉，请定期做完整备份，存到“文件”或 iCloud 云盘。':'只保存在这个浏览器里，请定期导出备份。'}${S.info?' '+esc(S.info):''}</p>
-    <p class="note" style="margin-top:2px"><b>两边同步房源</b>（Claude 版和手机本地版之间，自己用）：在录了新房源的一边点“复制房源”，切到另一边点“粘贴同步”。只合并房源和最近改过的照片，同一套以改得晚的为准，客户、代办和设置不动。</p>
-    <div class="acts"><button class="btn pri" data-act="sync-copy">复制房源</button><button class="btn" data-act="sync-paste">粘贴同步</button></div>
+    <p class="note" style="margin-top:2px"><b>两边同步房源和客户</b>（Claude 版和手机本地版之间，自己用）：在录了新房源或新客户的一边点“复制房源和客户”，切到另一边点“粘贴同步”。合并房源、客户和最近改过的照片，同一套房、同一位客户以改得晚的为准，两边的跟进、带看、出价记录都保留；代办和设置不动。</p>
+    <div class="acts"><button class="btn pri" data-act="sync-copy">复制房源和客户</button><button class="btn" data-act="sync-paste">粘贴同步</button></div>
     <p class="note"${backupDue()?' style="color:var(--warn)"':''}>${backupAge()<0?'这台设备上还没有做过完整备份。':backupAge()===0?'今天已做过完整备份。':'上次完整备份是 '+backupAge()+' 天前。'}${backupDue()?'建议现在导出一份。':''}</p>
     <div class="acts"><button class="btn" data-act="exp-json">完整备份</button><button class="btn" data-act="exp-p">房源表 CSV</button><button class="btn" data-act="exp-c">客户表 CSV</button><label class="btn" for="imp">导入备份</label><input id="imp" type="file" accept=".json,application/json" hidden></div>
     <p class="note" style="margin-top:10px">和同事互通房源：一方导出，把文件发过去，对方点上面的“导入备份”选这个文件。只合并房源和照片，新增的加进来，同一套以改得晚的为准，对方文件里没有的资料保留你自己的；客户、代办和设置都不会动，自己删掉的房源也不会被加回来。</p>
@@ -5683,7 +5709,9 @@ async function exportShare(basic){
 async function syncCopy(){
   const ps=props();if(!ps.length){toast('还没有房源可以同步');return}
   let last=0;try{last=+(localStorage.getItem('hs_sync_out')||0)||0}catch(e){}
-  const since=Math.min(last,Date.now()-14*864e5),items=ps.slice();
+  /* Clients go too: this is only between your own two versions. Files for colleagues (exportShare) never carry clients. */
+  const cs=all().filter(o=>o.kind==='c'&&!o.deleted&&!o.sample);
+  const since=Math.min(last,Date.now()-14*864e5),items=ps.concat(cs);
   let size=JSON.stringify(items).length,skipped=0;
   for(const p of ps.filter(p=>(p.updated||0)>=since).sort(byUpdated)){
     if(col&&!p.thumb)continue;
@@ -5694,7 +5722,7 @@ async function syncCopy(){
   }
   const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),from:'',items});
   try{await navigator.clipboard.writeText(text);try{localStorage.setItem('hs_sync_out',String(Date.now()))}catch(e){}
-    toast('已复制 '+ps.length+' 套房源'+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
+    toast('已复制 '+ps.length+' 套房源'+(cs.length?'、'+cs.length+' 位客户':'')+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
   catch(e){toast('复制没成功，改成导出文件');exportShare(false)}
 }
 function syncTry(t){
@@ -5708,8 +5736,27 @@ async function syncPaste(){
   let t='';try{t=await navigator.clipboard.readText()}catch(e){}
   if(!syncTry(t)){S.sheet={type:'paste-sync'};renderSheet(true)}
 }
+/* Two copies of one client: the newer wins field by field, and nothing recorded on either side is lost (follow-ups, viewings, offers, inquiries, booked viewings; a viewing ticked off on either side stays ticked off). */
+function mergeClient(cur,o){
+  const m={...cur,...o},by=(a,b,key)=>{const seen=new Map();[...(a||[]),...(b||[])].forEach(x=>{if(!x)return;const k=key(x);if(!seen.has(k))seen.set(k,x)});return [...seen.values()]};
+  m.logs=by(o.logs,cur.logs,x=>x.ts+'|'+x.t).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  m.views=by(o.views,cur.views,x=>x.ts+'|'+x.pid).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  m.offers=by(o.offers,cur.offers,x=>x.ts+'|'+x.pid).sort((a,b)=>(a.ts||0)-(b.ts||0)).slice(-60);
+  const iq=new Map();[...(cur.inq||[]),...(o.inq||[])].forEach(x=>{if(x&&(!iq.has(x.pid)||(iq.get(x.pid).ts||0)<(x.ts||0)))iq.set(x.pid,x)});m.inq=[...iq.values()];
+  const ak=x=>x.pid+'|'+x.date,done=new Map([...(cur.appts||[]),...(o.appts||[])].filter(x=>x&&x.done).map(x=>[ak(x),x]));
+  m.appts=by(o.appts,cur.appts,ak).map(x=>!x.done&&done.has(ak(x))?done.get(ak(x)):x);
+  ['logs','views','offers','inq','appts'].forEach(k=>{if(!m[k].length&&!(k in o)&&!(k in cur))delete m[k]});
+  return m;
+}
 function importShare(j){
-  let add=0,upd=0,keep=0;const got=new Set();
+  let add=0,upd=0,keep=0,cAdd=0,cUpd=0,cKeep=0;const got=new Set();
+  /* Clients only come in from your own sync (复制房源和客户), never from a colleague's file. */
+  if(j.sync)(j.items||[]).forEach(o=>{
+    if(!o||!o.id||o.kind!=='c'||o.deleted||o.sample)return;
+    const cur=S.items.get(o.id);
+    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){cKeep++;return}
+    put(cur?mergeClient(cur,o):{...o},{at:o.updated||Date.now()});cur?cUpd++:cAdd++;
+  });
   (j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
     const cur=S.items.get(o.id);
@@ -5724,7 +5771,8 @@ function importShare(j){
     put(m,{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
   });
   (j.items||[]).forEach(i=>{if(i&&i.id&&i.kind==='i'&&got.has(i.pid)&&okPhoto(i)){const p=S.items.get(i.pid);if(p){savePhoto(i,p);S.phLoaded.delete(i.pid);S.ph.delete(i.pid)}}});
-  toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+(keep?'；'+keep+' 套你这边改得更晚或已删除，没有覆盖':''):keep?'没有要更新的：这 '+keep+' 套你这边都是最新的':'文件里没有房源');
+  const cMsg=j.sync&&(cAdd||cUpd)?'；客户新增 '+cAdd+' 位，更新 '+cUpd+' 位':'';
+  toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':''):cMsg?'已同步'+cMsg.slice(1):keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
   render();
 }
 const WRITES=['val-save','val-del','dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
@@ -5788,7 +5836,7 @@ function ansHTML(o){
 /* ---------- say or paste what was learned; changed fields are proposed, then applied together ---------- */
 const REG_KEYS=['lease','ownerRole','coOwner','garden','src','buyPrice','bank','redeem','certDate','over2','only5','inclFee','inclFurn','furn','freeRent','deposit','mgmt','mgmtFee','escal','fee'];
 const keyLines=(defs,ks)=>ks.map(k=>{const f=defs.find(d=>d.k===k);return `"${k}": ${f.l}${f.u?'（'+(defs===CF?'买房单位万元，租房单位元/月':'出售单位万元，出租单位元/月')+'）':''}${f.t==='sel'?'，只能是：'+f.o.filter(Boolean).map(x=>(f.ot&&f.ot[x])?x+'（'+f.ot[x]+'）':x).join('、'):f.t==='num'?'，只填数字':f.t==='date'?'，格式 YYYY-MM-DD':''}`}).join('\n');
-const UPD_KEYS={p:['useNow','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax']};
+const UPD_KEYS={p:['useNow','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax']};
 function updPrompt(o,text){
   const defs=o.kind==='p'?PF:CF;
   const lines=keyLines(defs,UPD_KEYS[o.kind]);
@@ -5818,7 +5866,7 @@ async function runUpd(){
   U.text=text;
   if(!text){toast('请先说一段或粘贴内容');return}
   if(!o)return;
-  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?localListing(text,{upd:true}):localClient(text,{upd:true}),UPD_KEYS[o.kind]);renderSheet(true);return}
+  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?localListing(text,{upd:true}):fixClientParse(text,localClient(text,{upd:true})),UPD_KEYS[o.kind]);renderSheet(true);return}
   U.busy=true;renderSheet(true);
   let r=null,err='';
   try{r=await sampleFn.json(updPrompt(o,text.slice(0,4000)),{cache:false})}
@@ -5826,7 +5874,7 @@ async function runUpd(){
   U.busy=false;
   if(S.upd!==U||!S.sheet||S.sheet.type!=='upd')return;
   if(err){toast(err);renderSheet(true);return}
-  U.changes=diffChanges(o,r,UPD_KEYS[o.kind]);renderSheet(true);
+  U.changes=diffChanges(o,o.kind==='c'?fixClientParse(text,r):r,UPD_KEYS[o.kind]);renderSheet(true);
 }
 function diffChanges(o,r,keys){
   const defs=o.kind==='p'?PF:CF,changes=[];
@@ -5834,7 +5882,7 @@ function diffChanges(o,r,keys){
     if(!(k in r)||r[k]==null)return;
     const f=defs.find(d=>d.k===k);let v=String(r[k]).trim();
     if(f.t==='num'||f.n){const m=v.replace(/,/g,'').match(/\d+(\.\d+)?/);if(!m||!Number(m[0]))return;v=Number(m[0])}
-    else if(f.t==='sel'&&!f.o.includes(v))return;
+    else if(f.t==='sel'&&!(f.dyn&&k==='cVillage'?(S.cfg.vs||[]).includes(v):f.o.includes(v)))return;
     else if(f.t==='date'&&!/^\d{4}-\d{2}-\d{2}$/.test(v))return;
     if(v===''||String(v)===String(o[k]==null?'':o[k]))return;
     if(['must','avoid','now','reason','decoNote','decider','note'].includes(k)&&o[k]){if(String(o[k]).includes(v))return;v=o[k]+'；'+v}
@@ -6470,7 +6518,7 @@ document.addEventListener('click',e=>{
     else if(a==='exp-share')exportShare(false);
     else if(a==='sync-copy')syncCopy();
     else if(a==='sync-paste')syncPaste();
-    else if(a==='sync-go'){const t=($('#syncin')||{}).value||'';if(/fy-listings/.test(t)){closeSheet();if(!syncTry(t))toast('粘贴的内容不完整，回另一边再点一次“复制房源”')}else toast('粘贴的不是房源同步内容，回另一边点“复制房源”')}
+    else if(a==='sync-go'){const t=($('#syncin')||{}).value||'';if(/fy-listings/.test(t)){closeSheet();if(!syncTry(t))toast('粘贴的内容不完整，回另一边再点一次“复制房源和客户”')}else toast('粘贴的不是同步内容，回另一边点“复制房源和客户”')}
     else if(a==='exp-share-basic')exportShare(true);
     else if(a==='exp-p')exportP();
     else if(a==='exp-c')exportC();
