@@ -87,6 +87,9 @@ h2{font-size:13px;margin:0;padding:14px 16px 4px;color:var(--muted);font-weight:
 .nu{white-space:nowrap}
 .big span,.big .price{white-space:nowrap}
 .row[data-act=open] .m,.row[data-act=selrow] .m{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+/* Names wrap to a second line rather than losing their end (the house number), and every list row's second line wraps too. */
+.row .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.row .m{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .rt{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end}
 .price{color:var(--price);font-weight:700;font-size:17px;white-space:nowrap}
 .rt small{font-size:12px;color:var(--muted);white-space:nowrap}
@@ -311,7 +314,9 @@ input,select,textarea{font-size:16px}
 .sheet .sec>b{font-size:15px;color:var(--ink);font-weight:600}
 .sheet .sec>b+.note{margin-top:-2px}
 /* Date fields inside progress rows match the other fields. */
-input.dstep{flex:none;width:132px;min-height:36px;padding:6px 8px;border:1px solid var(--field-b);border-radius:10px;background:var(--field);color:var(--ink);font-size:15px}
+input.dstep{flex:none;width:150px;min-height:34px;padding:4px 8px;border:1px solid var(--field-b);border-radius:10px;background:var(--field);color:var(--ink);font-size:15px}
+.dwhen{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--muted)}
+.row.stp .m{white-space:normal;line-height:1.4}
 .row.stp .t{white-space:normal;line-height:1.35}
 /* Materials checklist: a real box, done items fade, delete stays quiet. */
 .sheet .btn.mat{flex:1;justify-content:flex-start;gap:10px;text-align:left;white-space:normal;color:var(--ink);font-weight:400;padding:6px 0;min-height:40px}
@@ -487,6 +492,25 @@ nav button.on svg .k{stroke:var(--bg)}
 .ctsh{margin:14px 0 2px;font-size:13px;font-weight:600;color:var(--muted)}
 .ctgs>.ctsh:first-child{margin-top:2px}
 .ctg.ctsub{padding-left:12px;border-left:2px solid var(--line)}
+/* Client grade picker in the detail header: big enough to tap. */
+.gsel{font-size:13px;padding:5px 22px 5px 11px;min-height:30px}
+/* Header on narrow phones (320–360 wide): the buttons and the count never break into one character per line. */
+header h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtns{flex:none}
+.hbtns .btn{white-space:nowrap}
+@media (max-width:360px){
+  header h1{font-size:24px}
+  header h1 small{font-size:13px;margin-left:4px}
+  .hbtns{gap:2px}
+  header .btn.txt{padding:6px 4px;font-size:15px}
+  .hbtns .btn.pri{padding:8px 11px}
+}
+/* Step rows: the ring lines up with the step name; the timeline starts and ends at the rings. */
+.row.stp{align-items:flex-start!important}
+.row.stp .dot{margin-top:3px}
+.row.stp>.chip{align-self:center}
+.stp:not(.stp + .stp)::after{top:21px}
+.stp:not(:has(+ .stp))::after{bottom:auto;height:21px}
 </style>
 </head>
 <body>
@@ -1533,7 +1557,7 @@ function progBlock(p){
   if(!p.prog)return `<div class="sec"><b>交易进度</b><div class="acts mact"><button class="qb" data-act="prog-start" data-id="${esc(p.id)}">开始跟进签约后的进度</button></div></div>`;
   const st=progOf(p),nx=progNext(p);
   const rows=progSteps(p).map(k=>{const x=st[k]||{};
-    return `<div class="row stp${x.done?' done':k===nx?' cur':''}"${!x.done&&k===nx?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span><span class="m">${x.done?'已完成 '+esc(mdTxt(x.done)):x.plan?'预计 '+esc(mdTxt(x.plan)):'未定日期'}${x.note?' · '+esc(x.note):''}</span></span>${x.done?`<button class="chip" data-act="prog-undo" data-k="${esc(k)}" data-id="${esc(p.id)}">撤销</button>`:`<input type="date" aria-label="${esc(k)}预计日期" data-prog="${esc(k)}" data-id="${esc(p.id)}" value="${esc(x.plan||'')}" class="dstep"><button class="chip" data-act="prog-done" data-k="${esc(k)}" data-id="${esc(p.id)}">完成</button>`}</div>`}).join('');
+    return `<div class="row stp${x.done?' done':k===nx?' cur':''}"${!x.done&&k===nx?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}${x.note?' · '+esc(x.note):''}</span>`:`${x.note?`<span class="m">${esc(x.note)}</span>`:''}<label class="dwhen"><span>预计</span><input type="date" aria-label="${esc(k)}预计日期" data-prog="${esc(k)}" data-id="${esc(p.id)}" value="${esc(x.plan||'')}" class="dstep"></label>`}</span>${x.done?`<button class="chip" data-act="prog-undo" data-k="${esc(k)}" data-id="${esc(p.id)}">撤销</button>`:`<button class="chip" data-act="prog-done" data-k="${esc(k)}" data-id="${esc(p.id)}">完成</button>`}</div>`}).join('');
   return `<div class="sec"><b>交易进度${nx?'':' · 全部完成'}</b>${isRent(p)||noLoan(p)?'':`<div class="qd"><button class="chip${p.prog.loan?' on':''}" data-act="prog-loan" data-id="${esc(p.id)}">买家按揭</button></div>`}${rows}<div class="acts"><button class="btn pri" data-act="prog-copy" data-id="${esc(p.id)}">复制进度消息，发给买卖双方</button></div></div>`;
 }
 function progText(p){
@@ -4175,7 +4199,8 @@ function negBlock(o){
 const TAX_CATS=['商品房','单家','出租屋','联排别墅','独栋别墅','地皮'];
 const taxable=p=>p&&p.kind==='p'&&!isRent(p)&&TAX_CATS.includes(p.cat);
 function taxHTML(p){
-  const t=p.taxIn||{},v=(x,d)=>esc(x!=null&&x!==''?x:(d!=null?d:''));
+  const t={...(p.taxIn||{})},vt0=valTax(p);if(!t.base&&vt0&&(t.bm||'total')==='total'){t.bm='total';t.base=String(vt0.v)}
+  const v=(x,d)=>esc(x!=null&&x!==''?x:(d!=null?d:''));
   const sel=(id,lab,opts,cur)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${opts.map(o=>`<option value="${esc(o[0])}"${String(cur)===String(o[0])?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
   const vt=valTax(p);
   return `<div class="sh-head"><div><h3>税费测算</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''} · 一次性付款</p></div></div>
@@ -4290,7 +4315,7 @@ const loanable=p=>p&&p.kind==='p'&&!isRent(p)&&LOAN_CATS.includes(p.cat)&&has(p.
 const loanRate=()=>Number(S.cfg.rate)>0?Number(S.cfg.rate):3;
 const wanOf=x=>(Math.round(x/100)/100)+'万';
 function loanHTML(p){
-  const t=p.loanIn||{};
+  const t={...(p.loanIn||{})},vb0=valBankBest(p);if(!t.eval&&vb0)t.eval=String(vb0.v);
   const sel=(id,lab,arr,cur,suf)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${arr.map(v=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${v}${suf}</option>`).join('')}</select></label>`;
   const vb=valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v);
   return `<div class="sh-head"><div><h3>首付月供</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''} · 商业贷款</p></div></div>
@@ -4776,7 +4801,7 @@ function daiHTML(d){
   const facts=[d.dispute?'涉及亲属产权纠纷，需诉讼':'',d.rel?(d.type==='继承'?'与被继承人关系：':'双方是')+d.rel:'',d.why?'析产原因：'+d.why:'',has(d.price)?'成交价 '+d.price+' 万':''].filter(Boolean).join(' · ');
   const cn=daiCourtNext(d),wait=k=>daiIsFile(k)&&!!cn;
   const stepRow=(k,cur)=>{const x=st[k]||{};
-    return `<div class="row stp${x.done?' done':k===cur?' cur':''}"${!x.done&&k===cur?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span><span class="m">${x.done?'已完成 '+esc(mdTxt(x.done)):x.plan?'预计 '+esc(mdTxt(x.plan))+(wait(k)?'，要等判决生效':''):wait(k)?'要等判决生效后才能递件':'未定日期'}</span></span>${x.done?`<button class="chip" data-act="dai-undo" data-k="${esc(k)}" data-id="${esc(d.id)}">撤销</button>`:`<input type="date" aria-label="${esc(k)}预计日期" data-dstep="${esc(k)}" data-id="${esc(d.id)}" value="${esc(x.plan||'')}" class="dstep"><button class="chip" data-act="dai-done" data-k="${esc(k)}" data-id="${esc(d.id)}">完成</button>`}</div>`};
+    return `<div class="row stp${x.done?' done':k===cur?' cur':''}"${!x.done&&k===cur?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}</span>`:`${wait(k)?'<span class="m">要等判决生效后才能递件</span>':''}<label class="dwhen"><span>预计</span><input type="date" aria-label="${esc(k)}预计日期" data-dstep="${esc(k)}" data-id="${esc(d.id)}" value="${esc(x.plan||'')}" class="dstep"></label>`}</span>${x.done?`<button class="chip" data-act="dai-undo" data-k="${esc(k)}" data-id="${esc(d.id)}">撤销</button>`:`<button class="chip" data-act="dai-done" data-k="${esc(k)}" data-id="${esc(d.id)}">完成</button>`}</div>`};
   const steps=daiSteps(d).map(k=>stepRow(k,nx)).join('')+(daiCourt(d).length?`<p class="note" style="margin:10px 0 0"><b>诉讼</b>（和上面的工作同步进行）</p>`+daiCourt(d).map(k=>stepRow(k,cn)).join(''):'');
   const mats=(d.mats||[]).map((x,i)=>`<div class="row" style="padding:6px 0;border:0;align-items:center"><button class="btn txt mat" data-act="dai-mat" data-i="${i}" data-id="${esc(d.id)}" aria-pressed="${x.ok?'true':'false'}"><span class="ck${x.ok?' on':''}">${x.ok?'✓':''}</span><span>${esc(x.t)}</span></button><button class="chip del" data-act="dai-mdel" data-i="${i}" data-id="${esc(d.id)}" aria-label="删掉这项">删</button></div>`).join('');
   const got=(d.mats||[]).filter(x=>x.ok).length,tot=(d.mats||[]).length;
@@ -5938,12 +5963,17 @@ function tplFill(text,o,other){
   const v={'称呼':o.kind==='c'?o.name:(c?c.name:(o.owner||'')),'房源':p?p.name+(p.cat?'（'+p.cat+'）':''):'','价格':p&&has(p.price)?priceTxt(p):'','区域':p?(p.district||''):(c?c.districts||'':''),'我':me};
   return text.replace(/\{(称呼|房源|价格|区域|我)\}/g,(m,k)=>v[k]||'〔'+k+'〕');
 }
+/* From a listing, a template named for clients is shown only once a client is picked, and one named for the owner only while none is (a template named for neither always shows). */
+function tplFor(t,isP,other){
+  if(!isP)return true;const n=String(t.name||''),toC=/客户|买家|租客/.test(n),toO=/业主|房东/.test(n);
+  if(toC===toO)return true;return other?toC:toO;
+}
 function tplHTML(o){
   const isP=o.kind==='p',list=isP?clients().filter(cActive):matchedProps(o).concat(props().filter(p=>pActive(p)&&!matchedProps(o).includes(p)).sort(byUpdated));
-  const other=S.tplOther?S.items.get(S.tplOther):null;
+  const other=S.tplOther?S.items.get(S.tplOther):null,tplAll=!S.cfg.tpl.some(t=>tplFor(t,isP,other));
   return `<div class="sh-head"><div><h3>消息模板</h3><p>${esc(o.name)}${isP&&o.addr?' '+esc(o.addr):''}</p></div></div>
   <label class="fld" for="tp_other"><span>${isP?'发给哪位客户（不选就是发给业主）':'提到哪套房源（可不选）'}</span><select id="tp_other"><option value="">${isP?'发给业主':'不提房源'}</option>${list.map(x=>`<option value="${esc(x.id)}"${x.id===S.tplOther?' selected':''}>${esc(x.name)}${x.kind==='p'&&x.addr?' '+esc(x.addr):''}</option>`).join('')}</select></label>
-  ${S.cfg.tpl.length?S.cfg.tpl.map((t,i)=>`<div class="sec"><b>${esc(t.name)}</b><pre class="copy" id="tp_${i}" style="margin:0">${esc(tplFill(t.text,o,other))}</pre><div><button class="btn" data-act="tpl-copy" data-i="${i}">复制</button></div></div>`).join(''):'<p class="note">还没有模板。到“设置”里的“消息模板”添加。</p>'}
+  ${S.cfg.tpl.length?S.cfg.tpl.map((t,i)=>tplAll||tplFor(t,isP,other)?`<div class="sec"><b>${esc(t.name)}</b><pre class="copy" id="tp_${i}" style="margin:0">${esc(tplFill(t.text,o,other))}</pre><div><button class="btn" data-act="tpl-copy" data-i="${i}">复制</button></div></div>`:'').join(''):'<p class="note">还没有模板。到“设置”里的“消息模板”添加。</p>'}
   <p class="note">〔〕里的内容表示资料里还没有，复制后请自己补上。模板在“设置”里修改。</p>
   <div class="foot"><button class="btn" data-act="tpl-back">返回</button></div>`;
 }
