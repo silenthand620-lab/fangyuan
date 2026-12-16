@@ -511,6 +511,8 @@ header h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row.stp>.chip{align-self:center}
 .stp:not(.stp + .stp)::after{top:21px}
 .stp:not(:has(+ .stp))::after{bottom:auto;height:21px}
+/* Inside the Claude app the text is drawn about 20% larger while boxes stay the same (text zoom). The page is laid out for normal text, as in Safari: ask WebKit not to zoom the text. */
+html{-webkit-text-zoom:reset}
 </style>
 </head>
 <body>
@@ -4555,6 +4557,7 @@ function settingsHTML(){
     <div><button class="btn" data-act="phrases-save">保存常用语</button></div></div>
   <div class="sec"><b>回收站${tr.length?'（'+tr.length+'）':''}</b>${tr.length?`<div>${tr.map(o=>`<div class="log"><div>${esc(o.name)}${o.kind==='p'&&o.addr?' '+esc(o.addr):''}<small> · ${o.kind==='p'?'房源':'客户'} · 还剩 ${Math.max(0,KEEP_DAYS-Math.floor((Date.now()-o.deleted)/864e5))} 天</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="restore" data-id="${esc(o.id)}">恢复</button><button class="btn danger" data-act="purge" data-id="${esc(o.id)}">${S.confirmDel===o.id?'再点一次确认':'彻底删除'}</button></div></div>`).join('')}</div>`:`<p class="note">删除的房源和客户会在这里保留 ${KEEP_DAYS} 天，期间可以恢复。</p>`}</div>
   ${hasSample?'<div class="sec"><b>示例</b><div><button class="btn danger" data-act="clear-sample">清除示例数据</button></div></div>':live().length?'':'<div class="sec"><b>示例</b><div><button class="btn" data-act="sample">载入示例数据</button></div></div>'}
+  <p class="note">显示：${S.textZoomFixed?'这里的字被放大了 '+Math.round((S.textZoom-1)*100)+'%，已经还原成正常字号':'字号正常'}（宽 ${Math.round(innerWidth)}）</p>
   <div class="foot"><button class="btn" data-act="close">关闭</button></div>`;
 }
 const secKey=b=>b.textContent.replace(/（.*$/,'').trim();
@@ -6719,7 +6722,18 @@ function saveCache(role,uid){
   try{localStorage.setItem('fy_cache',JSON.stringify({role,uid:uid||'',items:all().filter(o=>o.kind==='p'||o.kind==='c'||o.kind==='d')}))}
   catch(e){try{localStorage.removeItem('fy_cache')}catch(e2){}}
 }
+/* Text drawn larger than its CSS size (a host app's text zoom that the CSS above could not switch off): measure ten CJK characters at 100px, which are 1000px wide at normal size, and scale the page back by the same factor. */
+function fixTextZoom(){
+  try{
+    const sp=document.createElement('span');sp.textContent='国国国国国国国国国国';
+    sp.style.cssText='position:absolute;left:-9999px;top:0;font-size:100px;line-height:1;letter-spacing:0;white-space:nowrap;visibility:hidden';
+    document.body.appendChild(sp);const r=sp.getBoundingClientRect().width/1000;sp.remove();
+    S.textZoom=r>0?Math.round(r*100)/100:1;
+    if(r>1.06&&r<2){document.documentElement.style.zoom=String(1/r);S.textZoomFixed=true}
+  }catch(e){}
+}
 async function boot(){
+  fixTextZoom();
   const hasClaude=!!(window.claude&&window.claude.use);
   let cached=null,timer=null;
   loadCfg();loadFlt();
