@@ -5315,8 +5315,8 @@ function daiTopicFacts(t){
   return [['不办或没查清会怎样',cq],['适合谁',k==='过户手续'?'原本就相识多年的朋友、邻居、同村之间转让房子':''],['政策（只用这些，以主管部门公告为准）',f.policy.join('；')],['容易卡住的地方',f.stuck.join('；')],['手续量（只说个数，不逐条列）',f.count],['大概多久',f.span],['不能办的情况',f.no],['你能帮他做的',f.help.join('；')],['你自己的记录',f.rec]].filter(x=>x[1]).map(x=>x[0]+'：'+x[1]).join('\n');
 }
 function daiTook(d){
-  const ds=Object.values(daiSt(d)).map(x=>x&&x.done).filter(Boolean).sort(),end=ds.length?new Date(ds[ds.length-1]).getTime():(d.updated||Date.now());
-  const days=Math.max(1,Math.round((end-(d.created||end))/864e5));
+  const ds=Object.values(daiSt(d)).map(x=>x&&x.done).filter(Boolean).sort(),end=ds.length?(new Date(ds[ds.length-1]+'T00:00:00').getTime()||new Date(ds[ds.length-1]).getTime()||Date.now()):(d.updated||Date.now());
+  const day=t=>{const x=new Date(t);x.setHours(0,0,0,0);return x.getTime()},days=Math.max(1,Math.round((day(end)-day(d.created||end))/864e5));
   return days>=45?Math.round(days/30.4)+' 个月':days+' 天';
 }
 const daiCases=()=>dais().filter(d=>d.status==='已办完').sort(byUpdated).slice(0,6);
@@ -5822,19 +5822,29 @@ function mergeClient(cur,o){
   ['logs','views','offers','inq','appts'].forEach(k=>{if(!m[k].length&&!(k in o)&&!(k in cur))delete m[k]});
   return m;
 }
+/* This side is newer, so its fields stay; but follow-ups written only on the other side are added, or they would never come across (after the reverse sync both copies carry the same time). The record keeps its own time. */
+function keepPropLogs(cur,o){
+  const seen=new Set((cur.logs||[]).map(x=>x&&(x.ts+'|'+x.t))),add=(o.logs||[]).filter(x=>x&&!seen.has(x.ts+'|'+x.t));
+  return add.length?{...cur,logs:[...(cur.logs||[]),...add].sort((a,b)=>(b.ts||0)-(a.ts||0))}:null;
+}
+function keepClientRecords(cur,o){
+  const mm=mergeClient(o,cur),m={...cur},sig=a=>(a||[]).map(x=>JSON.stringify(x)).sort().join('\n');let ch=false;
+  ['logs','views','offers','inq','appts'].forEach(k=>{if(k in mm&&sig(mm[k])!==sig(cur[k])){m[k]=mm[k];ch=true}});
+  return ch?m:null;
+}
 function importShare(j){
-  let add=0,upd=0,keep=0,cAdd=0,cUpd=0,cKeep=0;const got=new Set();
+  let add=0,upd=0,keep=0,cAdd=0,cUpd=0,cKeep=0,mP=0,mC=0;const got=new Set();
   /* Clients only come in from your own sync (复制房源和客户), never from a colleague's file. */
   if(j.sync)(j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='c'||o.deleted||o.sample)return;
     const cur=S.items.get(o.id);
-    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){cKeep++;return}
+    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepClientRecords(cur,o);if(m){put(m,{keep:true});mC++}}cKeep++;return}
     put(cur?mergeClient(cur,o):{...o},{at:o.updated||Date.now()});cur?cUpd++:cAdd++;
   });
   (j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
     const cur=S.items.get(o.id);
-    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){keep++;return}
+    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepPropLogs(cur,o);if(m){put(m,{keep:true});mP++}}keep++;return}
     const m={...(cur||{}),...o};
     /* Follow-ups written on either side are all kept: the newer copy wins field by field, but its log never wipes the other's. */
     if(cur){const seen=new Set();m.logs=[...(o.logs||[]),...(cur.logs||[])].filter(x=>{const k=x&&(x.ts+'|'+x.t);if(!x||seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(b.ts||0)-(a.ts||0));
@@ -5846,7 +5856,8 @@ function importShare(j){
   });
   (j.items||[]).forEach(i=>{if(i&&i.id&&i.kind==='i'&&got.has(i.pid)&&okPhoto(i)){const p=S.items.get(i.pid);if(p){savePhoto(i,p);S.phLoaded.delete(i.pid);S.ph.delete(i.pid)}}});
   const cMsg=j.sync&&(cAdd||cUpd)?'；客户新增 '+cAdd+' 位，更新 '+cUpd+' 位':'';
-  toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':''):cMsg?'已同步'+cMsg.slice(1):keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
+  const more=mP+mC,mMsg=more?'；另一边多记的跟进已补上（'+[mP?mP+' 套房源':'',mC?mC+' 位客户':''].filter(Boolean).join('、')+'）':'';
+  toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':'')+mMsg:cMsg?'已同步'+cMsg.slice(1)+mMsg:more?'你这边都是最新的'+mMsg:keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
   render();
 }
 const WRITES=['val-save','val-del','dai-save','dai-done','dai-undo','dai-mat','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-shops','inq-save','note-tag','note-over2','note-land','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','upd-logonly','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
