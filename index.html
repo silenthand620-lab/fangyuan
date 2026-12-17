@@ -1107,10 +1107,11 @@ const segs=t=>esc(t).split(' · ').map(x=>'<span class="sg">'+nuOf(x)+'</span>')
 const clientLand=p=>{if(!p.landType||isRent(p))return '';const own=p.landType==='国有划拨'&&(tagsOf(p).includes('包补地价')||/(包|已)补地价|业主(出|负责|承担)补地价/.test(String(p.note||'')));if(own)return '国有出让';return p.landType};
 const cTags=p=>tagsOf(p).filter(t=>t!=='包补地价'&&t!=='可补地价'&&!(t==='可入车'&&CAR_CATS.includes(p.cat)));
 const rentOut=p=>!isRent(p)&&(INCOME.includes(p.cat)||asRentBld(p))&&Number(p.rent)?'现月租 '+wanTxt(p.rent)+(Number(p.rent)>=10000?'':'元'):'';
+/* inList===true: the list's second line (and the viewing route message); a 商品房 there shows 毛坯 or 带装 (简装、精装、豪装 all count as 带装; the detail page shows which). */
 function specs(p,inList){
   const showLand=has(p.land)&&p.land&&LANDCAT.includes(p.cat);
   const rb=asRentBld(p);
-  return [p.rooms?p.rooms+'室':'',rb&&unitsTotal(p)?'共'+unitsTotal(p)+'套':'',rb&&p.shops?p.shops+'个铺位':'',p.area&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='单家')?(showLand?'建':'')+(inList?Math.round(p.area):p.area)+'㎡':'',showLand?'占地'+(inList?Math.round(p.land):p.land)+'㎡':'',p.floor&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='商品房')?(/层/.test(p.floor)?p.floor:p.floor+'层'):'',inList?'':p.orient,inList||NODECO.includes(p.cat)?'':p.deco,inList==='out'&&CAR_CATS.includes(p.cat)?carOf(p):'',inList==='out'?clientLand(p):'',inList==='out'&&limitOf(p)==='未确认'?'':LIMIT_SHORT[limitOf(p)]||''].filter(Boolean).join(' · ');
+  return [p.rooms?p.rooms+'室':'',rb&&unitsTotal(p)?'共'+unitsTotal(p)+'套':'',rb&&p.shops?p.shops+'个铺位':'',p.area&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='单家')?(showLand?'建':'')+(inList?Math.round(p.area):p.area)+'㎡':'',showLand?'占地'+(inList?Math.round(p.land):p.land)+'㎡':'',p.floor&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='商品房')?(/层/.test(p.floor)?p.floor:p.floor+'层'):'',inList?'':p.orient,NODECO.includes(p.cat)?'':inList===true?(p.cat==='商品房'&&p.deco?(p.deco==='毛坯'?'毛坯':'带装'):''):inList?'':p.deco,inList==='out'&&CAR_CATS.includes(p.cat)?carOf(p):'',inList==='out'?clientLand(p):'',inList==='out'&&limitOf(p)==='未确认'?'':LIMIT_SHORT[limitOf(p)]||''].filter(Boolean).join(' · ');
 }
 const yieldTxt=p=>!isRent(p)&&p.price&&p.rent?(p.rent*12/(p.price*1e4)*100).toFixed(1)+'%':'';
 const clientMeta=c=>[c.deal,c.purpose,c.cat,budgetTxt(c),c.districts,c.rooms?c.rooms+'室起':''].filter(Boolean).join(' · ');
