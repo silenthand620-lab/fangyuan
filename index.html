@@ -211,6 +211,7 @@ pre.copy{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;font:inherit
 .st.new{background:#2f9e44}
 .st,.kb{white-space:nowrap}
 .rt small.dp{color:#d9480f;font-weight:600}
+.rt small.also{color:var(--warn);font-weight:600;margin-top:3px}
 .kb{font-style:normal;font-size:11px;font-weight:500;color:var(--muted);border:var(--hair) solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:2px}
 .big .floor{font-weight:600;color:var(--price);border:1px solid currentColor;border-radius:6px;padding:0 6px;font-size:13px}
 .big .nl{border:var(--hair) solid var(--line);border-radius:6px;padding:0 6px;font-size:13px;color:var(--muted)}
@@ -477,8 +478,8 @@ nav button.on svg .k{stroke:var(--bg)}
 /* The segmented bar sticks at the top of the sheet; paint the sheet's top padding so nothing shows above it. */
 .sheet>.tabs{box-shadow:0 -16px 0 var(--bg)}
 /* Detail actions as an even grid of tiles instead of a ragged row. */
-.dacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:12px}
-.dacts .chip{display:flex;align-items:center;justify-content:center;min-height:38px;padding:6px 4px;border-radius:10px;white-space:normal;line-height:1.25;text-align:center;font-size:14px}
+.dacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.dacts .chip{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:38px;padding:6px 8px;border-radius:10px;white-space:nowrap;line-height:1.25;text-align:center;font-size:14px}
 /* Progress as a timeline: grey ring to do, blue ring now, green tick done, joined by a line. */
 .row.stp{position:relative}
 .stp .dot{flex:none;position:relative;z-index:1;width:20px;height:20px;border-radius:50%;box-sizing:border-box;border:2px solid var(--line);background:var(--bg)}
@@ -1164,7 +1165,7 @@ function row(o,right,quick,after,pick){
     const rt=right||`<b class="price">${priceHTML(o)}</b>${dp}${fp}<small>${esc(sub)}</small>`;
     const picking=S.sel&&(!right||!!pick);
     const mk=ON('pmark')&&pActive(o)&&!S.viewer&&!o.sample,isNew=mk&&isNewP(o);
-    return `<button class="row${pActive(o)?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${cover?`<span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(cover)}"></span>`:S.listThumbs&&!right?`<span class="thumb ph0 k${PH_TINT[o.cat]||0}">${esc(PH_SHORT[o.cat]||o.cat||'')}</span>`:''}<span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${o.mood==='急售'&&pActive(o)&&!S.viewer?'<i class="st hot">急售</i>':''}${isNew?'<i class="st new">新上</i>':''}${esc(o.name)}${o.addr?`<small>${esc(o.addr)}</small>`:''}${hasKey?`<i class="kb">${hasKey}</i>`:''}</span><span class="m">${segs(meta||'信息待补充')}</span></span><span class="rt">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
+    return `<button class="row${pActive(o)?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${cover?`<span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(cover)}"></span>`:S.listThumbs&&!right?`<span class="thumb ph0 k${PH_TINT[o.cat]||0}">${esc(PH_SHORT[o.cat]||o.cat||'')}</span>`:''}<span class="mid"><span class="t">${o.star&&ON('star')&&pActive(o)?'<i class="st">主推</i>':''}${o.mood==='急售'&&pActive(o)&&!S.viewer?'<i class="st hot">急售</i>':''}${isNew?'<i class="st new">新上</i>':''}${esc(o.name)}${o.addr?`<small>${esc(o.addr)}</small>`:''}${hasKey?`<i class="kb">${hasKey}</i>`:''}</span><span class="m">${segs(meta||'信息待补充')}</span></span><span class="rt">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
   }
   const g=cActive(o)?o.stage:'–';
   return `<button class="row${cActive(o)?'':' off'}${q||after?' hasq':''}" data-act="open" data-id="${esc(o.id)}"><span class="grade ${esc(g)}">${esc(g)}</span><span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${esc(o.name)}${o.phone?`<small>${esc(o.phone)}</small>`:''}</span><span class="m">${segs(clientMeta(o)||'需求待补充')}</span></span><span class="rt">${right||(cActive(o)?(o.next?dueLabel(o.next):''):`<small>${esc(o.stage)}</small>`)}</span></button>${q?quickHTML(o):''}${after||''}`;
@@ -1407,7 +1408,7 @@ function matchBlock(o){
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
   const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o)})).sort((a,b)=>rank(b)-rank(a)).slice(0,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
-  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">按需求看全部 ${all} 套，挑几套发给客户</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb" data-act="pmatch-copy" data-id="${esc(o.id)}">复制这套发给客户</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb" data-act="match-copy" data-id="${esc(o.id)}">复制这 ${list.length} 套发给客户</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
+  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb" data-act="pmatch-copy" data-id="${esc(o.id)}">复制这套发给客户</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
 
 /* ---------- lists ---------- */
@@ -1795,20 +1796,27 @@ function todoHTML(){
   const exp=props().filter(p=>pActive(p)&&p.expire&&diffDays(p.expire)<=30).sort((a,b)=>a.expire<b.expire?-1:1);
   const stale=act.filter(o=>!o.next&&Date.now()-lastTouch(o)>=STALE_DAYS*864e5&&!(o.kind==='c'&&o.stage==='C')).sort((a,b)=>staleRank(a)-staleRank(b)||lastTouch(a)-lastTouch(b));
   const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue():[],nm=newMatchDue();
-  const inDeal=new Set(deals.map(d=>d.c.id)),dueShown=due.filter(o=>!inDeal.has(o.id));
+  const inDeal=new Set(deals.map(d=>d.c.id));
+  /* One row per listing or client across these groups (user, 2026-12-17): the first group keeps it, the other reasons are written under its label. */
+  const also=new Map(),once=(arr,why)=>arr.filter(o=>{if(also.has(o.id)){also.get(o.id).push(why(o));return false}also.set(o.id,[]);return true});
+  const staleTxt=o=>lastTouch(o)?Math.floor((Date.now()-lastTouch(o))/864e5)+'天未跟进':'还没有跟进记录';
+  const nextTxt=o=>{const n=diffDays(o.next);return n<0?'跟进逾期'+(-n)+'天':n===0?'今天要跟进':n+'天后跟进'};
+  const expTxt=p=>{const n=diffDays(p.expire);return n<0?'委托已过期'+(-n)+'天':n===0?'委托今天到期':'委托'+n+'天后到期'};
+  const ofbS=once(ofb,()=>'带看后还没告诉业主'),dueShown=once(due.filter(o=>!inDeal.has(o.id)),nextTxt),soonS=once(soon,nextTxt),staleS=once(stale,staleTxt),expS=once(exp,expTxt);
+  const ex=(o,lab)=>lab+(also.get(o.id)||[]).map(x=>`<small class="also">${esc(x)}</small>`).join('');
   if(!prog.length&&!dd.length&&!care.length&&!ofb.length&&!deals.length&&!ap.length&&!due.length&&!soon.length&&!exp.length&&!stale.length&&!nm.length)return `<div class="empty"><div>没有待办。写跟进时选一个“下次跟进”日期，到期会出现在这里；超过 30 天没跟进的房源和客户也会自动列出。</div></div>`;
   let h='';
   if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const nx=progNext(p),x=progOf(p)[nx]||{};return row(p,x.plan?planLabel(x):`<span class="due">${esc(nx)}</span>`,true)}).join('')}`;
   if(dd.length)h+=`<h2>代办业务</h2>${dd.map(d=>{if(!daiOpen(d))return daiRow(d,'<span class="due">待收款</span>');return daiRow(d,planLabel(daiPlanX(d)))}).join('')}`;
   if(deals.length)h+=`<h2>在谈的单</h2>${deals.map(dealRow).join('')}`;
   if(ap.length)h+=`<h2>带看安排</h2>${apptGroups(ap).map(apptGroupRow).join('')}`;
-  if(ofb.length)h+=`<h2>带看后告诉业主</h2>${ofb.map(p=>row(p,`<span class="due${diffDays(iso(new Date(p.ofb)))<=-2?' warn':''}">${dayWord(p.ofb)}带看</span>`).replace('data-act="open"','data-act="open" data-tab="deal"')).join('')}`;
-  if(dueShown.length)h+=`<h2>今天及逾期</h2>${dueShown.map(o=>row(o,dueLabel(o.next),true)).join('')}`;
+  if(ofbS.length)h+=`<h2>带看后告诉业主</h2>${ofbS.map(p=>row(p,ex(p,`<span class="due${diffDays(iso(new Date(p.ofb)))<=-2?' warn':''}">${dayWord(p.ofb)}带看</span>`)).replace('data-act="open"','data-act="open" data-tab="deal"')).join('')}`;
+  if(dueShown.length)h+=`<h2>今天及逾期</h2>${dueShown.map(o=>row(o,ex(o,dueLabel(o.next)),true)).join('')}`;
   if(nm.length)h+=`<h2>新房源对得上的客户</h2>${nm.slice(0,S.newAll?nm.length:6).map(newMatchRow).join('')}${nm.length>6&&!S.newAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="new-more">展开其余 ${nm.length-6} 套</button></div>`:''}`;
-  if(soon.length)h+=`<h2>未来 7 天</h2>${soon.map(o=>row(o,dueLabel(o.next),true)).join('')}`;
-  if(stale.length)h+=`<h2>超过 ${STALE_DAYS} 天没跟进</h2>${stale.slice(0,S.staleAll?stale.length:10).map(o=>row(o,`<span class="due warn">${lastTouch(o)?Math.floor((Date.now()-lastTouch(o))/864e5)+'天未跟进':'还没有跟进记录'}</span>`,true)).join('')}${stale.length>10&&!S.staleAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="stale-more">展开其余 ${stale.length-10} 条</button></div>`:''}`;
+  if(soonS.length)h+=`<h2>未来 7 天</h2>${soonS.map(o=>row(o,ex(o,dueLabel(o.next)),true)).join('')}`;
+  if(staleS.length)h+=`<h2>超过 ${STALE_DAYS} 天没跟进</h2>${staleS.slice(0,S.staleAll?staleS.length:10).map(o=>row(o,ex(o,`<span class="due warn">${staleTxt(o)}</span>`),true)).join('')}${staleS.length>10&&!S.staleAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="stale-more">展开其余 ${staleS.length-10} 条</button></div>`:''}`;
   if(care.length)h+=`<h2>交楼后问候</h2>${care.map(p=>row(p,`<span class="due">交楼满一个月</span>`).replace('data-act="open"','data-act="open" data-tab="deal"')).join('')}`;
-  if(exp.length)h+=`<h2>委托 30 天内到期</h2>${exp.map(p=>row(p,dueLabel(p.expire,'到期'),true)).join('')}`;
+  if(expS.length)h+=`<h2>委托 30 天内到期</h2>${expS.map(p=>row(p,ex(p,dueLabel(p.expire,'到期')),true)).join('')}`;
   return h;
 }
 const haystack=o=>[tagsOf(o).join(' '),o.name,o.addr,o.district,o.districts,o.owner,o.ownerPhone,o.ownerWx,o.contact,o.contactPhone,o.phone,o.wx,o.note,o.source].join(' ').toLowerCase();
@@ -4173,7 +4181,8 @@ const tabsFor=k=>DTABS[k].filter(x=>x[0]!=='promo'||ON('promo'));
 function dtabOf(kind){const t=S.dtab[kind];return tabsFor(kind).some(x=>x[0]===t)?t:'info'}
 function matchCount(o){return isActive(o)?(o.kind==='p'?clients().filter(c=>score(c,o)>0).length:props().filter(p=>score(o,p)>0).length):0}
 const certOK=o=>o.kind==='p'&&ON('cert')&&S.imgMax;
-const updBtn=o=>isActive(o)?`<div class="acts mact"><button class="qb pri" data-act="call-new" data-id="${esc(o.id)}">通话模式：一页问完</button><button class="qb" data-act="upd-new" data-id="${esc(o.id)}">${certOK(o)?'口述或拍证更新':'口述或粘贴更新'}</button></div>`:'';
+/* A listing is updated from a sentence in the 资料 note box (user, 2026-12-17: one entry, not two); a client keeps 口述或粘贴更新. */
+const updBtn=o=>isActive(o)?`<div class="acts mact"><button class="qb pri" data-act="call-new" data-id="${esc(o.id)}">通话模式：一页问完</button>${o.kind==='p'?'':`<button class="qb" data-act="upd-new" data-id="${esc(o.id)}">口述或粘贴更新</button>`}</div>`:'';
 /* Client header line: the grade is changed right there. */
 const cSubHTML=(o,V)=>{
   const g=V?esc(STAGE_TXT[o.stage]||o.stage||''):`<select class="gsel" aria-label="意向等级" data-change="status" data-id="${esc(o.id)}">${C_STAGE.map(x=>`<option value="${x}"${o.stage===x?' selected':''}>${STAGE_TXT[x]}</option>`).join('')}</select>`;
@@ -4181,11 +4190,11 @@ const cSubHTML=(o,V)=>{
 };
 function detailHTML(o){
   const isP=o.kind==='p',V=S.viewer;
-  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'取消主推':'设为主推'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>主推</button>`:''}${!isP&&cActive(o)?`<button class="chip" data-act="cwon" data-id="${esc(o.id)}">${o.deal==='租房'?'已租到':'已成交'}</button>`:''}</div>`}</div>`;
+  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')&&(!isP||pActive(o))?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'取消主推':'设为主推'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>主推</button>`:''}${!isP&&cActive(o)?`<button class="chip" data-act="cwon" data-id="${esc(o.id)}">${o.deal==='租房'?'已租到':'已成交'}</button>`:''}</div>`}</div>`;
   const nb=(S.nav||[]).length?S.items.get(S.nav[S.nav.length-1].id):null;
   const foot=`<div class="foot"><button class="btn" data-act="close">${nb?`<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">返回 ${esc(nb.name)}</span>`:'关闭'}</button>${V?'':`<button class="btn pri" data-act="edit" data-id="${esc(o.id)}">编辑</button>`}</div>`;
   if(!isP&&portraitOf(o))h+=`<p class="pf">${esc(portraitOf(o))}</p>`;
-  if(isP)h+=`<div class="big"><b class="price">${priceHTML(o)}</b>${!V&&has(o.floorPrice)?`<span class="floor">底价 ${esc(o.floorPrice+(isRent(o)?'元/月':'万'))}</span>`:''}${!V&&pActive(o)&&!isRent(o)&&noLoan(o)?'<span class="nl">不能按揭</span>':''}<span>${esc(unitPrice(o))}</span>${yieldTxt(o)?`<span>年回报 ${yieldTxt(o)}</span>`:''}</div>${V?'':`<div class="dacts">${pActive(o)?`<button class="chip on" data-act="inq-new" data-id="${esc(o.id)}">有人咨询</button>`:''}<button class="chip" data-act="quick-edit" data-id="${esc(o.id)}">改价/状态</button>${taxable(o)?`<button class="chip" data-act="tax-open" data-id="${esc(o.id)}">算税费</button>`:''}${loanable(o)&&pActive(o)?`<button class="chip" data-act="loan-open" data-id="${esc(o.id)}">算月供</button>`:''}${!isRent(o)&&(pActive(o)||o.status==='已成交')?`<button class="chip" data-act="ct-open" data-id="${esc(o.id)}" data-back="detail">合同</button>`:''}${pActive(o)&&!hurdlesOf(o).length&&S.hdEdit!==o.id?`<button class="chip" data-act="hd-edit" data-id="${esc(o.id)}">+成交难点</button>`:''}</div>`}`;
+  if(isP)h+=`<div class="big"><b class="price">${priceHTML(o)}</b>${!V&&has(o.floorPrice)?`<span class="floor">底价 ${esc(o.floorPrice+(isRent(o)?'元/月':'万'))}</span>`:''}${!V&&pActive(o)&&!isRent(o)&&noLoan(o)?'<span class="nl">不能按揭</span>':''}<span>${esc(unitPrice(o))}</span>${yieldTxt(o)?`<span>年回报 ${yieldTxt(o)}</span>`:''}</div>${V?'':`<div class="dacts">${pActive(o)?`<button class="chip on" data-act="inq-new" data-id="${esc(o.id)}">有人咨询</button>`:''}<button class="chip" data-act="quick-edit" data-id="${esc(o.id)}">改价/状态</button>${taxable(o)?`<button class="chip" data-act="tax-open" data-id="${esc(o.id)}">算税费</button>`:''}${loanable(o)&&pActive(o)?`<button class="chip" data-act="loan-open" data-id="${esc(o.id)}">算月供</button>`:''}${!isRent(o)&&(pActive(o)||o.status==='已成交')?`<button class="chip" data-act="ct-open" data-id="${esc(o.id)}" data-back="detail">合同</button>`:''}</div>`}`;
   if(isP&&!V&&(pActive(o)||inProg(o))){const hs=hurdlesOf(o);if(hs.length&&S.hdEdit!==o.id)h+=`<button class="hdh" data-act="hd-edit" data-id="${esc(o.id)}"><b>成交难点</b>${hs.map(x=>`<span>${esc(x)}</span>`).join('')}</button>`}
   if(V){
     h+=propFacts(o,false);
@@ -4200,7 +4209,7 @@ function detailHTML(o){
       const shownTags=tagsOf(o).filter(t=>!AUTO_TAGS.includes(t));
       if(shownTags.length)h+=`<div class="qd">${shownTags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>`;
       if(o.ownerPhone||o.contactPhone||ON('tpl'))h+=`<div class="acts" style="align-items:center">${telBtn(o.owner||'业主',o.ownerPhone)}${telBtn(o.contact||'联系人',o.contactPhone)}${ON('tpl')?`<button class="btn" style="margin-left:auto" data-act="tpl-open" data-id="${esc(o.id)}">消息模板</button>`:''}</div>`;
-      if(pActive(o))h+=`<div class="sec"><textarea id="nb" rows="2" placeholder="补充备注，资料会跟着自动更新。如：业主说底价350，还欠60万按揭，带两个车位"></textarea><div class="acts mact"><button class="qb" data-act="note-add" data-id="${esc(o.id)}">记入备注并自动更新</button></div></div>`;
+      if(pActive(o))h+=`<div class="sec"><textarea id="nb" rows="2" placeholder="补充备注，资料会跟着自动更新。如：业主说底价350，还欠60万按揭，带两个车位"></textarea><div class="acts mact"><button class="qb" data-act="note-add" data-id="${esc(o.id)}">记入备注并自动更新</button>${!hurdlesOf(o).length&&S.hdEdit!==o.id?`<button class="qb" data-act="hd-edit" data-id="${esc(o.id)}">+ 成交难点</button>`:''}</div></div>`;
       h+=(linksOf(o).length||pActive(o)?linkBlock(o):'');
       h+=photosBlock(o,true);
     }else{
@@ -4957,11 +4966,21 @@ function daiProgText(d){
   const now=[nx,cn].filter(Boolean).join('，');
   return [`【${daiClientType(d)}进度】${d.addr||daiWho(d)}`].concat(daiSteps(d).map(k=>line(k,nx)),court,wait.filter(Boolean),[open?`目前在办：${now}。有任何问题随时找我。`:'手续都已经办完了，有任何问题随时找我。']).join('\n');
 }
-function daiMatText(d){
-  const miss=(d.mats||[]).filter(x=>!x.ok).map(x=>'□ '+x.t);
+/* On a sale each material belongs to the seller ('o'), the buyer ('b') or both (''); the copy to one side reads without the side's name. */
+function matSideOf(t){
+  if(/^双方/.test(t))return '';
+  if(/^卖方|^不动产权证书|^有贷款的：|^共有人同意|^要补地价的：|^房产信息查询表|^收款账户/.test(t))return 'o';
+  if(/^买方|^定金、首付款|^供款账户|^收入证明/.test(t))return 'b';
+  return '';
+}
+const matForSide=t=>/^卖方（买方按揭的）：/.test(t)?t.replace(/^卖方（/,'').replace(/^买方按揭的）：/,'买方按揭的：'):/^买方按揭的：/.test(t)?t.replace(/^买方按揭的：/,'按揭的：'):t.replace(/^(双方|卖方：|买方：|卖方|买方)/,'');
+function daiMatText(d,side){
+  const sd=daiPayOK(d.type)&&(side==='o'||side==='b')?side:'';
+  const miss=(d.mats||[]).filter(x=>!x.ok&&(!sd||!matSideOf(x.t)||matSideOf(x.t)===sd)).map(x=>'□ '+(sd?matForSide(x.t):x.t));
   if(!miss.length)return '';
   const bank=miss.some(x=>/按揭|供款|流水|收款账户|查询表|首付/.test(x));
-  return [(daiWho(d)==='未填姓名'?'':daiWho(d))+'您好，办'+daiClientType(d)+'需要准备这些材料：'].concat(miss,[(daiPayOK(d.type)?'证件带原件，另备一份复印件。':'都要带原件。')+'以登记中心'+(bank?'和银行':'')+'当天的要求为准，有变化我再告诉您。']).join('\n');
+  const nm=sd?String((sd==='o'?d.from:d.to)||'').trim():daiWho(d)==='未填姓名'?'':daiWho(d);
+  return [nm+'您好，办'+daiClientType(d)+(sd==='o'?'，卖方':sd==='b'?'，买方':'')+'需要准备这些材料：'].concat(miss,[(daiPayOK(d.type)?'证件带原件，另备一份复印件。':'都要带原件。')+'以登记中心'+(bank?'和银行':'')+'当天的要求为准，有变化我再告诉您。']).join('\n');
 }
 function daiHTML(d){
   const st=daiSt(d),nx=daiNext(d),r=DAI_ROLE[d.type]||DAI_ROLE['过户手续'],fee=Number(d.fee)||0,paid=Number(d.paid)||0;
@@ -4980,7 +4999,7 @@ function daiHTML(d){
   <div class="sec"><b>办理进度${nx||cn?'':' · 全部完成'}</b>${daiSpan(d)&&(nx||cn)?`<p class="note">${esc(daiSpanTxt(d))}。${esc(daiEta(d))}。</p>`:''}${daiWJ(d)?'<p class="note">各镇街做法不一、政策常有调整，每一步先跟镇街和登记中心确认。小产权房、占用基本农田或生态红线的建筑不能登记，开单前先确认。</p>':''}${daiRBRiver(d)?'<p class="note">顺德《围内河涌管理实施办法》：主干河涌按堤脚线（或最高控制水位岸线、护岸顶边线）后退 10 米、支干河涌和支涌后退 5 米划为管理范围；范围内已建成的合法房屋不能单独在原址重建、改建、扩建，由镇街按河段统筹处置，方案报区水利部门同意后实施，鉴定为危房的优先安置。原址重建还是安置，以镇街方案为准，不要先答应客户。</p>':daiRB(d)?'<p class="note">先批后建：'+(daiRBTown(d)?'按区自然资源部门要求办好规划许可等手续':'拿到宅基地批准书和乡村建设规划许可证')+'才能拆旧动工，没批先拆会被当成违法建设。各镇街做法不一，每步先确认。'+(daiRBTown(d)?'':'城镇户口继承的村里老屋，一般只能修缮、不能整体拆了重建；一户多处宅基地的，一般只允许翻建一处。')+'</p>':''}${steps}<div class="acts"><button class="btn pri" data-act="dai-prog-copy" data-id="${esc(d.id)}">复制进度消息给客户</button></div></div>
   <div class="sec"><b>材料 · 已收 ${got}/${tot}</b><p class="note">常用材料，以登记中心${daiPayOK(d.type)&&daiPay(d)!=='全款'?'和银行':''}当天要求为准。点一下打勾，可以自己增删。</p>${mats}
     <div class="fgrid" style="grid-template-columns:1fr auto;align-items:end"><label class="fld" for="d_madd"><span>加一项材料</span><input id="d_madd" type="text" placeholder="如 村委证明"></label><button class="btn" data-act="dai-madd" data-id="${esc(d.id)}">加上</button></div>
-    ${got<tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制还缺的材料给客户</button></div>`:''}${daiPayOK(d.type)?loanDocBtns(d.id,daiSide(d)?[daiSide(d)]:['b','o'],daiPay(d)!=='全款',true):''}</div>
+    ${daiPayOK(d.type)?(L=>L.length?`<div class="acts">${L.map(x=>`<button class="btn" data-act="dai-mat-copy" data-side="${x}" data-id="${esc(d.id)}">复制还缺的材料给${x==='b'?'买方':'卖方'}</button>`).join('')}</div>`:'')((daiSide(d)?[daiSide(d)]:['b','o']).filter(x=>daiMatText(d,x))):got<tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制还缺的材料给客户</button></div>`:''}</div>
   <div class="sec"><b>代办费</b>${fee>0?`<p class="note">共 ${fee} 元，已收 ${paid} 元，${daiOwe(d)>0?'还差 '+daiOwe(d)+' 元':'已收齐'}。</p>`:'<p class="note">还没填代办费，可以在“编辑”里填。</p>'}
     ${fee>0&&daiOwe(d)>0?`<div class="fgrid" style="grid-template-columns:1fr auto auto;align-items:end"><label class="fld" for="d_pay"><span>这次收了（元）</span><input id="d_pay" type="number" inputmode="decimal" step="any"></label><button class="btn" data-act="dai-pay" data-id="${esc(d.id)}">记收款</button><button class="btn" data-act="dai-payall" data-id="${esc(d.id)}">收齐了</button></div>`:''}</div>
   ${logs?`<div class="sec"><b>记录</b>${logs}</div>`:''}
@@ -5804,7 +5823,7 @@ function daiAct(a,id,el){
     if(a==='dai-done')toast(daiNext(o)||daiCourtNext(o)?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'手续都办完了'+(daiOwe(o)>0?'，代办费还差 '+daiOwe(o)+' 元':''));
   }
   else if(a==='dai-prog-copy')copyOut(daiProgText(d),'已复制，可以粘贴到微信');
-  else if(a==='dai-mat-copy'){const t=daiMatText(d);if(t)copyOut(t,'已复制，可以粘贴到微信')}
+  else if(a==='dai-mat-copy'){const sd=el.dataset.side||'',t=daiMatText(d,sd);if(t)copyOut(t,'已复制'+(sd==='o'?'卖方':sd==='b'?'买方':'')+'还缺的材料，可以粘贴到微信')}
   else if(a==='dai-mat'){const i=Number(el.dataset.i),m=(d.mats||[]).map((x,j)=>j===i?{...x,ok:!x.ok}:x);put({...d,mats:m},{keep:true});renderSheet(true)}
   else if(a==='dai-mdel'){const i=Number(el.dataset.i);put({...d,mats:(d.mats||[]).filter((x,j)=>j!==i)},{keep:true});renderSheet(true)}
   else if(a==='dai-madd'){const t=(($('#d_madd')||{}).value||'').trim();if(!t){toast('先写上材料名称');return}put({...d,mats:(d.mats||[]).concat([{t,ok:false}])},{keep:true});renderSheet(true)}
@@ -6360,7 +6379,7 @@ document.addEventListener('click',e=>{
       const isC=S.batch.kind==='c';
       S.batch=null;S.sheet=null;S.tab=isC?'clients':'props';render();toast('已导入 '+list.length+(isC?' 位客户':' 套房源'));
     }
-    else if(a==='forc'){const c=S.items.get(id);if(!c)return;S.forC=id;S.fcOpen=false;S.sheet=null;S.tab='props';S.cat='';S.q='';const qi=$('#q');if(qi)qi.value='';S.sel=new Set();renderSheet();render();window.scrollTo(0,0);toast('点选要发给'+c.name+'的房源，再点“复制清单”')}
+    else if(a==='forc'){const c=S.items.get(id);if(!c)return;S.forC=id;S.fcOpen=false;S.sheet=null;S.tab='props';S.cat='';S.q='';const qi=$('#q');if(qi)qi.value='';S.sel=new Set(matchedProps(c).map(p=>p.id));renderSheet();render();window.scrollTo(0,0);toast(S.sel.size?'已勾好最合适的 '+S.sel.size+' 套，可以增减，再点“复制清单”':'点选要发给'+c.name+'的房源，再点“复制清单”')}
     else if(a==='forc-off'){S.forC=null;S.fcOpen=false;render()}
     else if(a==='fc-open'){S.fcOpen=!S.fcOpen;renderList()}
     else if(a==='fc-room'){const c=S.forC&&S.items.get(S.forC);if(c){put({...c,rooms:el.dataset.v?Number(el.dataset.v):''});fcPrune();render()}}
