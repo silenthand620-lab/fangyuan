@@ -1554,9 +1554,18 @@ function careBlock(p){
 function progSteps(p){
   if(isRent(p))return ['签约','交租金和按金','交楼'];
   const loan=!noLoan(p)&&!!(p.prog&&p.prog.loan);
-  return ['签约','网签','贷款审批','缴税','过户','银行放款','交楼'].filter(k=>loan||(k!=='贷款审批'&&k!=='银行放款'));
+  return ['签约','网签','贷款审批','预约过户时间','缴税和过户','银行放款','交楼'].filter(k=>loan||(k!=='贷款审批'&&k!=='银行放款'));
 }
-const progOf=p=>(p.prog&&p.prog.s)||{};
+/* 缴税 and 过户 are done on the same day at the 登记中心, after booking a time (user, 2026-12-17): one step '缴税和过户', with '预约过户时间' before it.
+   Records saved with the old separate steps are read as the new ones: the transfer's date carries over, and booking counts as done once either was done. */
+function stMerge(s,tk,fk,mk){
+  if(!s||s[mk]||!(s[tk]||s[fk]))return s;
+  const t=s[tk]||{},f=s[fk]||{},o={...s};
+  o[mk]={done:f.done||'',plan:f.plan||(t.done?'':t.plan)||''};
+  if(!o['预约过户时间']&&(t.done||f.done))o['预约过户时间']={done:t.done||f.done};
+  return o;
+}
+const progOf=p=>{const s=(p.prog&&p.prog.s)||{};return isRent(p)?s:stMerge(s,'缴税','过户','缴税和过户')};
 const inProg=p=>p&&p.kind==='p'&&p.status==='已成交'&&!!p.prog&&progSteps(p).some(k=>!progOf(p)[k]||!progOf(p)[k].done);
 const progNext=p=>progSteps(p).find(k=>!progOf(p)[k]||!progOf(p)[k].done);
 const mdTxt=d=>d?Number(d.slice(5,7))+'月'+Number(d.slice(8,10))+'日':'';
@@ -1582,7 +1591,7 @@ function progSave(p,s2,extra){
 /* ---------- a sold listing's transfer handled as a 代办 job (user, 2026-12-17) ----------
    One button on the sold listing opens a 代办 form already filled from the listing; the job keeps the listing's id (pid).
    The steps both pages share (网签, 缴税, 过户) tick on both when ticked on either, so nothing is marked twice. */
-const P2D={'网签':'网签','缴税':'缴税','过户':'递件过户'},D2P={'网签':'网签','缴税':'缴税','递件过户':'过户'};
+const P2D={'网签':'网签','预约过户时间':'预约过户时间','缴税和过户':'缴税和过户'},D2P=P2D;
 const daiOfP=p=>p&&dais().filter(d=>d.pid===p.id&&d.status!=='取消').sort(byUpdated)[0]||null;
 function p2daiPre(p){
   const b=ctCfParty(p,'b'),sg=(progOf(p)['签约']||{}).note||'',m=String(sg).match(/合同价\s*([\d.]+)\s*万/),lo=!m&&ctLastOffer(p);
@@ -4699,7 +4708,7 @@ function renderSheet(force){
 /* ---------- render ---------- */
 /* ---------- 代办业务: paperwork done for a fee (transfer only, family sale, gift, partition, old-to-new certificate). Standalone records (kind 'd'), never shared with colleagues. The materials list is a starting point: the registry's list on the day wins. ---------- */
 const DAI_TYPES=['过户手续','亲属买卖','赠与','析产','继承','旧证换证','危房重建'];
-const DAI_STEPS={'过户手续':['收齐材料','网签','缴税','递件过户','领证'],'亲属买卖':['收齐材料','网签','缴税','递件过户','领证'],'赠与':['收齐材料','签赠与合同或公证','缴税','递件过户','领证'],'析产':['收齐材料','析产协议或法院文书','缴税（如需）','递件过户','领证'],'继承':['收齐材料','继承公证或登记中心查验','公告（如需）','递件过户','领证'],'旧证换证':['收齐材料','测绘（如需）','递件','领证'],'危房重建':['房屋安全鉴定','理清产权（继承、共有人）','向村委会提交建房申请','村委会审核和公示','镇街踏勘审批（宅基地批准书、乡村建设规划许可证）','开工前放线','拆除重建','竣工验收','办不动产登记']};
+const DAI_STEPS={'过户手续':['收齐材料','网签','预约过户时间','缴税和过户','领证'],'亲属买卖':['收齐材料','网签','预约过户时间','缴税和过户','领证'],'赠与':['收齐材料','签赠与合同或公证','预约过户时间','缴税和过户','领证'],'析产':['收齐材料','析产协议或法院文书','预约过户时间','缴税（如需）和过户','领证'],'继承':['收齐材料','继承公证或登记中心查验','公告（如需）','递件过户','领证'],'旧证换证':['收齐材料','测绘（如需）','递件','领证'],'危房重建':['房屋安全鉴定','理清产权（继承、共有人）','向村委会提交建房申请','村委会审核和公示','镇街踏勘审批（宅基地批准书、乡村建设规划许可证）','开工前放线','拆除重建','竣工验收','办不动产登记']};
 const DAI_ROLE={'过户手续':['卖方','买方'],'亲属买卖':['卖方','买方'],'赠与':['赠与人','受赠人'],'析产':['原共有人','取得方'],'继承':['被继承人','继承人'],'旧证换证':['','业权人'],'危房重建':['','业权人']};
 const DAI_REL=['','夫妻','父母子女','祖孙','兄弟姐妹','其他亲属'],DAI_WHY=['','离婚','共有人分割','继承后分割','其他'];
 const DAI_MAT={
@@ -4757,8 +4766,8 @@ const dais=()=>all().filter(o=>o.kind==='d'&&!o.deleted);
 const daiSteps=d=>daiWJ(d)?DAI_WJ_STEPS:daiRBTown(d)?DAI_RB_TOWN_STEPS:daiRBRiver(d)?DAI_RB_RIVER_STEPS:DAI_STEPS[d.type]||DAI_STEPS['过户手续'];
 const DAI_COURT=['起诉立案','法院判决或调解','取得判决生效证明'];
 const daiCourt=d=>d.dispute?DAI_COURT:[];
-const daiIsFile=k=>/^递件/.test(k);
-const daiSt=d=>d.st||{};
+const daiIsFile=k=>/^递件|和过户$/.test(k);
+const daiSt=d=>{const s=d.st||{};return d.type==='析产'?stMerge(s,'缴税（如需）','递件过户','缴税（如需）和过户'):['过户手续','亲属买卖','赠与'].includes(d.type)?stMerge(s,'缴税','递件过户','缴税和过户'):s};
 const daiNext=d=>daiSteps(d).find(k=>!(daiSt(d)[k]&&daiSt(d)[k].done));
 const daiCourtNext=d=>daiCourt(d).find(k=>!(daiSt(d)[k]&&daiSt(d)[k].done));
 const daiNexts=d=>[daiNext(d),daiCourtNext(d)].filter(Boolean);
@@ -4789,7 +4798,7 @@ function daiSel(id,list,cur,lab){return `<label class="fld" for="${id}"><span>${
 function daiFormHTML(){
   const pre=!S.sheet.id&&S.sheet.pre,d=S.sheet.id?S.items.get(S.sheet.id)||{}:pre||{},t=d.type||'过户手续',r=DAI_ROLE[t]||DAI_ROLE['过户手续'],lp=pre&&S.items.get(pre.pid);
   const inp=(id,lab,v,ph,type)=>`<label class="fld" for="${id}"><span>${lab}</span><input id="${id}" ${type==='tel'?'type="tel" inputmode="tel"':type==='num'?'type="number" inputmode="decimal" step="any"':'type="text"'} value="${esc(v==null?'':v)}" placeholder="${esc(ph||'')}"></label>`;
-  return `<div class="sh-head"><div><h3>${d.id?'编辑代办单':'新开代办单'}</h3><p>电话、费用只有你自己看得到，不会进同事共享</p></div></div>${lp?`<p class="note" style="margin-top:0">${(g=>g.length?esc(g.join('、'))+'从房源“'+esc(lp.name)+'”带过来了，核对一下':'从房源“'+esc(lp.name)+'”开的单，房源里没记双方姓名和成交价，补上')([(pre.from||pre.to)&&'姓名',(pre.fromPhone||pre.toPhone)&&'电话',pre.addr&&'地址',has(pre.price)&&'成交价'].filter(Boolean))}，填上代办费再保存。${lp.prog?'保存后，网签、缴税、过户在这里和房源的交易进度里点一边就行，另一边跟着变。':''}</p>`:''}
+  return `<div class="sh-head"><div><h3>${d.id?'编辑代办单':'新开代办单'}</h3><p>电话、费用只有你自己看得到，不会进同事共享</p></div></div>${lp?`<p class="note" style="margin-top:0">${(g=>g.length?esc(g.join('、'))+'从房源“'+esc(lp.name)+'”带过来了，核对一下':'从房源“'+esc(lp.name)+'”开的单，房源里没记双方姓名和成交价，补上')([(pre.from||pre.to)&&'姓名',(pre.fromPhone||pre.toPhone)&&'电话',pre.addr&&'地址',has(pre.price)&&'成交价'].filter(Boolean))}，填上代办费再保存。${lp.prog?'保存后，网签、预约过户时间、缴税和过户这几步在这里和房源的交易进度里点一边就行，另一边跟着变。':''}</p>`:''}
   <div class="fgrid">${daiSel('d_type',DAI_TYPES,t,'代办业务')}${inp('d_town','镇街',d.town,'如 勒流')}</div>
   <div data-dshow="rbsub">${daiSel('d_rbsub',DAI_RB_SUBS,daiRB(d)&&d.sub?d.sub:'农村宅基地房','房屋类型')}<p class="note" style="margin:-4px 0 8px">单家独户自己的房子鉴定为危房、想原址翻建的开这一单。村里宅基地上的选“农村宅基地房”，城镇国有土地上的个人自建房选“城镇自建房”；挨着河涌、在水利管理范围内报不了建的，选“近河涌”。先批后建，没批先拆会被当成违法建设。</p></div>
   <div data-dshow="sub">${daiSel('d_sub',DAI_SUBS,d.sub||'普通换证','换证方式')}<p class="note" style="margin:-4px 0 8px">加建、扩建、改建过的，选“违建合法化后换证”（现时约 9–12 个月），步骤和材料会换成对应的。</p></div>
