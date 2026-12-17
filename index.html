@@ -208,6 +208,9 @@ pre.copy{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;font:inherit
 .pf{margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft,#f2f4f3);font-size:14px;line-height:1.5}
 .poster{display:block;width:100%;max-width:360px;margin:8px auto 4px;border-radius:10px;-webkit-touch-callout:default;box-shadow:0 1px 8px rgba(0,0,0,.14)}
 .st.hot{background:#d9480f}
+.st.new{background:#2f9e44}
+.st,.kb{white-space:nowrap}
+.rt small.dp{color:#d9480f;font-weight:600}
 .kb{font-style:normal;font-size:11px;font-weight:500;color:var(--muted);border:var(--hair) solid var(--line);border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:2px}
 .big .floor{font-weight:600;color:var(--price);border:1px solid currentColor;border-radius:6px;padding:0 6px;font-size:13px}
 .big .nl{border:var(--hair) solid var(--line);border-radius:6px;padding:0 6px;font-size:13px;color:var(--muted)}
@@ -828,7 +831,7 @@ ASK.forEach((x,i)=>{x.id=["c:purpose", "c:cat", "c:districts", "c:bmin+bmax", "c
 /* The user decides which checklist questions are worth asking; switched-off ones vanish from the checklist, call mode and owner message. */
 const askOn=x=>!S.cfg.askOff.includes(x.id);
 const ON=k=>!S.cfg.off.includes(k);
-const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['newm','待办里的“新房源对得上的客户”'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
+const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['newm','待办里的“新房源对得上的客户”'],['pmark','列表上的“新上”“降价”标记'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
 function offFields(){const on=new Set(),off=new Set();ASKP.forEach(x=>x[2].forEach(k=>(askOn(x)?on:off).add(k)));return new Set([...off].filter(k=>!on.has(k)))}
 
 /* Long question lists show the first five; the rest open on request. */
@@ -1135,9 +1138,11 @@ function row(o,right,quick,after,pick){
     const meta=right?[o.deal,cat,car,priceTxt(o),specs(o,true)].filter(Boolean).join(' · '):[o.deal==='出租'?'出租':'',cat,car,specs(o,true),town(o)].filter(Boolean).join(' · ');
     const sub=!pActive(o)?o.status:asRentBld(o)&&!isRent(o)&&Number(o.rent)?'月租'+wanTxt(o.rent):unitPrice(o);
     const fp=!S.viewer&&pActive(o)&&has(o.floorPrice)?`<small class="fp">底价 ${esc(o.floorPrice+(isRent(o)?'元/月':'万'))}</small>`:'';
-    const rt=right||`<b class="price">${priceHTML(o)}</b>${fp}<small>${esc(sub)}</small>`;
+    const dp=!right&&ON('pmark')&&pActive(o)&&!S.viewer&&!o.sample&&recentDrop(o)?`<small class="dp">降${esc(String(Math.round((o.lastPrice.from-o.lastPrice.to)*100)/100))}${isRent(o)?'元':'万'}</small>`:'';
+    const rt=right||`<b class="price">${priceHTML(o)}</b>${dp}${fp}<small>${esc(sub)}</small>`;
     const picking=S.sel&&(!right||!!pick);
-    return `<button class="row${pActive(o)?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${cover?`<span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(cover)}"></span>`:S.listThumbs&&!right?`<span class="thumb ph0 k${PH_TINT[o.cat]||0}">${esc(PH_SHORT[o.cat]||o.cat||'')}</span>`:''}<span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${o.mood==='急售'&&pActive(o)&&!S.viewer?'<i class="st hot">急售</i>':''}${esc(o.name)}${o.addr?`<small>${esc(o.addr)}</small>`:''}${hasKey?`<i class="kb">${hasKey}</i>`:''}</span><span class="m">${segs(meta||'信息待补充')}</span></span><span class="rt">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
+    const mk=ON('pmark')&&pActive(o)&&!S.viewer&&!o.sample,isNew=mk&&isNewP(o);
+    return `<button class="row${pActive(o)?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${cover?`<span class="thumb"><img alt="" loading="lazy" decoding="async" src="${esc(cover)}"></span>`:S.listThumbs&&!right?`<span class="thumb ph0 k${PH_TINT[o.cat]||0}">${esc(PH_SHORT[o.cat]||o.cat||'')}</span>`:''}<span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${o.mood==='急售'&&pActive(o)&&!S.viewer?'<i class="st hot">急售</i>':''}${isNew?'<i class="st new">新上</i>':''}${esc(o.name)}${o.addr?`<small>${esc(o.addr)}</small>`:''}${hasKey?`<i class="kb">${hasKey}</i>`:''}</span><span class="m">${segs(meta||'信息待补充')}</span></span><span class="rt">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
   }
   const g=cActive(o)?o.stage:'–';
   return `<button class="row${cActive(o)?'':' off'}${q||after?' hasq':''}" data-act="open" data-id="${esc(o.id)}"><span class="grade ${esc(g)}">${esc(g)}</span><span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${esc(o.name)}${o.phone?`<small>${esc(o.phone)}</small>`:''}</span><span class="m">${segs(clientMeta(o)||'需求待补充')}</span></span><span class="rt">${right||(cActive(o)?(o.next?dueLabel(o.next):''):`<small>${esc(o.stage)}</small>`)}</span></button>${q?quickHTML(o):''}${after||''}`;
