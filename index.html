@@ -1597,7 +1597,7 @@ function progBlock(p){
   const st=progOf(p),nx=progNext(p);
   const rows=progSteps(p).map(k=>{const x=st[k]||{};
     return `<div class="row stp${x.done?' done':k===nx?' cur':''}"${!x.done&&k===nx?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}${x.note?' · '+esc(x.note):''}</span>`:`${x.note?`<span class="m">${esc(x.note)}</span>`:''}${planInputs(k,x,'data-prog',p.id)}`}</span>${x.done?`<button class="chip" data-act="prog-undo" data-k="${esc(k)}" data-id="${esc(p.id)}">撤销</button>`:`<button class="chip" data-act="prog-done" data-k="${esc(k)}" data-id="${esc(p.id)}">完成</button>`}</div>`}).join('');
-  return `<div class="sec"><b>交易进度${nx?'':' · 全部完成'}</b>${isRent(p)||noLoan(p)?'':`<div class="qd"><button class="chip${p.prog.loan?' on':''}" data-act="prog-loan" data-id="${esc(p.id)}">买家按揭</button></div>`}${rows}<div class="acts"><button class="btn pri" data-act="prog-copy" data-id="${esc(p.id)}">复制进度消息，发给买卖双方</button></div>${p2daiBtn(p)}</div>`;
+  return `<div class="sec"><b>交易进度${nx?'':' · 全部完成'}</b>${isRent(p)||noLoan(p)?'':`<div class="qd"><button class="chip${p.prog.loan?' on':''}" data-act="prog-loan" data-id="${esc(p.id)}">买家按揭</button></div>`}${rows}<div class="acts"><button class="btn pri" data-act="prog-copy" data-id="${esc(p.id)}">复制进度消息，发给买卖双方</button></div>${isRent(p)?'':loanDocBtns(p.id,['b','o'],!noLoan(p)&&p.prog.loan,true)}${p2daiBtn(p)}</div>`;
 }
 function progText(p){
   const st=progOf(p),nx=progNext(p);
@@ -1616,15 +1616,43 @@ function progSave(p,s2,extra){
 const P2D={'网签':'网签','预约过户时间':'预约过户时间','缴税和过户':'缴税和过户'},D2P=P2D;
 const daiOfP=p=>p&&dais().filter(d=>d.pid===p.id&&d.status!=='取消').sort(byUpdated)[0]||null;
 function p2daiPre(p){
+  const bc=(p.buyer&&S.items.get(p.buyer))||(ctLastOffer(p)||{}).c,pay=p.prog&&p.prog.loan||bc&&/按揭/.test(bc.pay||'')?'按揭':bc&&bc.pay==='全款'?'全款':'';
   const b=ctCfParty(p,'b'),sg=(progOf(p)['签约']||{}).note||'',m=String(sg).match(/合同价\s*([\d.]+)\s*万/),lo=!m&&ctLastOffer(p);
   const mort=p.loan==='有按揭未还清'||p.loan==='有抵押';
   /* No buyer of the agent's own on record: most likely another agent brought the buyer, so the job covers the seller's side. */
-  return {type:'过户手续',side:b?'':'o',town:town(p),addr:[p.name,p.addr].filter(Boolean).join(' '),from:p.owner||'',fromPhone:p.ownerPhone||'',to:b?b.n:'',toPhone:b?b.t:'',price:m?Number(m[1]):lo?lo.x.amt:'',note:mort?'业主房子还有抵押'+(has(p.bank)?'（'+p.bank+'）':'')+'，过户前要处理，可以考虑带押过户':'',pid:p.id};
+  return {type:'过户手续',side:b?'':'o',pay,town:town(p),addr:[p.name,p.addr].filter(Boolean).join(' '),from:p.owner||'',fromPhone:p.ownerPhone||'',to:b?b.n:'',toPhone:b?b.t:'',price:m?Number(m[1]):lo?lo.x.amt:'',note:mort?'业主房子还有抵押'+(has(p.bank)?'（'+p.bank+'）':'')+'，过户前要处理，可以考虑带押过户':'',pid:p.id};
 }
 function p2daiBtn(p){
   if(!ON('dai')||isRent(p)||S.viewer)return '';
   const d=daiOfP(p);
   return `<div class="acts mact"><button class="qb" data-act="p2dai" data-id="${esc(p.id)}">${d?'打开代办单 · '+esc(daiOpen(d)?daiNextTxt(d).replace(/^下一步：/,'下一步 '):d.status):'开代办单跟进过户'}</button></div>`;
+}
+/* A mortgage checklist sent to the buyer or the seller on its own, as on the user's printed sheet (2026-12-17). */
+const LOAN_DOC={b:['身份证原件及复印件（已婚的连同配偶的）','户口本原件及复印件','婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','定金、首付款收据或转账凭证','供款账户复印件','收入证明及银行半年流水'],
+  o:['身份证原件及复印件（已婚的连同配偶的）','户口本原件及复印件','婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','房产证原件及复印件','房产信息查询表复印件','收款账户复印件']};
+function loanDocText(side,name){
+  return [(name?name+'您好，':'您好，')+(side==='b'?'办按揭需要准备这些资料：':'买方办按揭，卖方需要准备这些资料：')]
+    .concat(LOAN_DOC[side].map((x,i)=>(i+1)+'. '+x),side==='b'?['收入一般要达到：（这套月供＋家里其他贷款的月供）×2.2。']:[],['原件、复印件都带上。以银行当天的要求为准，有变化我再告诉您。']).join('\n');
+}
+/* What to bring on the transfer day, sent to the buyer or the seller (the user's 过户 note, 2026-12-17). The listing, when known, decides the 满五唯一 and 补地价 lines. */
+function ghDocText(side,name,p){
+  const hi=(name?name+'您好，':'您好，'),end='以登记中心和税务部门当天的要求为准，有变化我再告诉您。';
+  if(side==='b')return [hi+'过户那天要交税，税务会认定是首套还是二套，请带上这些资料（都带原件）：','1. 身份证、户口本（已婚的，夫妻双方的都带）','2. 结婚证（已婚的）；再婚的，之前的离婚证和离婚协议也要带，拿不出来的，可以在行政服务中心签保证书代替','3. 有未成年子女的：子女户口簿、出生证','4. 银行卡（能大额转账，或者开通网银，交税用）',end].join('\n');
+  const five=p5(p),prem=pPrem(p),L=['身份证（已婚的连同配偶的）','户口本','房产证','银行卡（收房款用）'];
+  if(five==='y')L.push('结婚证（离婚的带离婚证和离婚协议书；配偶去世的带配偶死亡证明），满五唯一免个税要用');
+  if(prem==='y')L.push('补地价要用：股权证、居委出具的80方免补证明');
+  return [hi+'过户那天请带上这些资料（都带原件）：'].concat(L.map((x,i)=>(i+1)+'. '+x),
+    five===''?['如果是满五唯一，另带结婚证（离婚的带离婚证和离婚协议书；配偶去世的带配偶死亡证明），免个税要用。']:[],
+    prem===''?['要补地价的，另带股权证、居委出具的80方免补证明。']:[],[end]).join('\n');
+}
+const loanDocBtns=(id,sides,loan,gh)=>{
+  const c=[].concat(gh?sides.map(x=>['gh',x]):[],loan?sides.map(x=>['aj',x]):[]);
+  return c.length?`<div class="acts mact"><span class="note" style="align-self:center">复制资料清单</span>${c.map(([k,x])=>`<button class="chip" data-act="loandoc" data-kind="${k}" data-side="${x}" data-id="${esc(id)}">${k==='gh'?'过户':'按揭'}·${x==='b'?'买方':'卖方'}</button>`).join('')}</div>`:'';
+};
+/* The listing's 买家按揭 switch also sets the linked job's payment method (and its materials). */
+function daiPaySync(d,pay){
+  if(!d||!daiPayOK(d.type)||daiPay(d)===pay)return;
+  put({...d,pay,mats:daiMatsMerge(d.mats,matsForP(daiMatsFor(d.type,d.sub||'',!!d.dispute,daiSide(d),pay),daiP(d))),logs:[{ts:Date.now(),t:'买方付款方式：'+pay+'（房源交易进度同步）'}].concat(d.logs||[])});
 }
 function progSet(p,k,want,why){
   const s2={...progOf(p)};if(!!(s2[k]||{}).done===!!want)return;
@@ -4179,7 +4207,7 @@ function detailHTML(o){
       const f=[['用途',o.purpose],['预算',budgetTxt(o)],['付款',o.pay],['意向分类',o.cat],['区域',o.districts],['多久内定',o.timeline],['户型',o.rooms?o.rooms+'室起':''],['建筑面积',rangeTxt(o.amin,o.amax)],['占地面积',rangeTxt(o.lmin,o.lmax)],['要读的学校',o.school],['户籍村居',o.cVillage],['一户一宅',o.oneHouse],['固化额',o.quota],['土地性质要求',multiOf(o.landReq).join('、')],['谁拍板',o.decider],['必须满足',tagsOf(o).concat(o.must?[o.must]:[]).join('、'),1],['明确不要',o.avoid,1],['目前情况',o.now,1]].filter(x=>has(x[1]));
       h+=f.length||o.note?`<dl class="facts">${f.map(x=>`<div${x[2]?' class="w"':''}><dt>${x[0]}</dt><dd>${segs(x[1])}</dd></div>`).join('')}${o.note?`<div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(o.note)}</dd></div>`:''}</dl>`:'<p class="note">还没有填需求资料，点“编辑”补充。</p>';
       if(o.phone||ON('tpl'))h+=`<div class="acts" style="align-items:center">${telBtn('拨打',o.phone)}${ON('tpl')?`<button class="btn" style="margin-left:auto" data-act="tpl-open" data-id="${esc(o.id)}">消息模板</button>`:''}</div>`;
-      if(o.deal==='买房')h+=`<div class="acts mact"><button class="qb" data-act="elig-copy">复制资格查询指引</button></div>`;
+      if(o.deal==='买房')h+=`<div class="acts mact"><button class="qb" data-act="elig-copy">复制资格查询指引</button>${/按揭/.test(o.pay||'')?`<button class="qb" data-act="loandoc" data-side="b" data-id="${esc(o.id)}">复制按揭资料清单</button>`:''}</div>`;
     }
   }
   else if(tab==='deal')h+=(isP?ofbBlock(o)+progBlock(o)+careBlock(o)+ownerNoteBlock(o):'')+updBtn(o)+noteBlock(o)+dealBlock(o)+(isP?valBlock(o)+compBlock(o):'')+(ON('views')?feedbackBlock(o):'');
@@ -4734,8 +4762,9 @@ const DAI_STEPS={'过户手续':['收齐材料','网签','预约过户时间','�
 const DAI_ROLE={'过户手续':['卖方','买方'],'亲属买卖':['卖方','买方'],'赠与':['赠与人','受赠人'],'析产':['原共有人','取得方'],'继承':['被继承人','继承人'],'旧证换证':['','业权人'],'危房重建':['','业权人']};
 const DAI_REL=['','夫妻','父母子女','祖孙','兄弟姐妹','其他亲属'],DAI_WHY=['','离婚','共有人分割','继承后分割','其他'];
 const DAI_MAT={
-  '过户手续':['双方身份证原件','户口簿','不动产权证书原件（旧证、土地证一并带上）','双方婚姻状况证明（结婚证、离婚证或单身声明）','买卖合同','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'],
-  '亲属买卖':['双方身份证原件','户口簿','不动产权证书原件（旧证、土地证一并带上）','双方婚姻状况证明（结婚证、离婚证或单身声明）','亲属关系证明（户口簿、出生证明或派出所、村居证明）','买卖合同','有贷款的：银行结清证明或带押过户资料'],
+  /* 买卖: originals and copies, spouse included (the user's 按揭 checklist, 2026-12-17); bank cards, the buyer's 首套/二套 papers, 满五唯一 marriage papers and the 补地价 exemption (the user's 过户 note, 2026-12-17). */
+  '过户手续':['双方身份证原件及复印件（已婚的连同配偶的）','双方户口本原件及复印件','双方婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','买方再婚的：之前的离婚证和离婚协议（交税认定首套、二套要用；拿不出来的，可以在行政服务中心签保证书代替）','买方有未成年子女的：子女户口簿和出生证','不动产权证书原件及复印件（旧证、土地证一并带上）','买卖合同','卖方银行卡（收房款用）','买方银行卡（能大额转账或开通网银，交税用）','卖方满五唯一的：结婚证（或离婚证和离婚协议书），配偶去世的带配偶死亡证明','要补地价的：股权证、居委出具的80方免补证明','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'],
+  '亲属买卖':['双方身份证原件及复印件（已婚的连同配偶的）','双方户口本原件及复印件','双方婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','亲属关系证明（户口簿、出生证明或派出所、村居证明）','买方再婚的：之前的离婚证和离婚协议（交税认定首套、二套要用；拿不出来的，可以在行政服务中心签保证书代替）','买方有未成年子女的：子女户口簿和出生证','不动产权证书原件及复印件（旧证、土地证一并带上）','买卖合同','卖方银行卡（收房款用）','买方银行卡（能大额转账或开通网银，交税用）','卖方满五唯一的：结婚证（或离婚证和离婚协议书），配偶去世的带配偶死亡证明','要补地价的：股权证、居委出具的80方免补证明','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'],
   '赠与':['双方身份证原件','户口簿','不动产权证书原件（旧证、土地证一并带上）','双方婚姻状况证明（结婚证、离婚证或单身声明）','亲属关系证明（户口簿、出生证明或派出所、村居证明）','赠与合同或赠与公证书'],
   '析产':['各共有人身份证原件','户口簿','不动产权证书原件','离婚协议和离婚证，或法院判决书、调解书','析产协议（共有人自行分割的）'],
   '继承':['继承人身份证原件','户口簿','被继承人死亡证明（死亡医学证明或户籍注销证明）','不动产权证书原件（旧证、土地证一并带上）','被继承人与全部法定继承人的亲属关系证明','被继承人婚姻状况证明（结婚证等）','继承公证书，或遗嘱等继承材料（按登记中心要求）','其他继承人放弃继承的声明（如有）'],
@@ -4771,9 +4800,52 @@ const daiSideOK=t=>t==='过户手续';
 const daiSide=d=>d&&daiSideOK(d.type)&&(d.side==='o'||d.side==='b')?d.side:'';
 const daiSideTxt=d=>({o:'只跟卖方',b:'只跟买方'})[daiSide(d)]||'';
 const DAI_MAT_SIDE={
-  '过户手续':{o:['卖方身份证原件','卖方户口簿','不动产权证书原件（旧证、土地证一并带上）','卖方婚姻状况证明（结婚证、离婚证或单身声明）','买卖合同','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'],
-    b:['买方身份证原件','买方户口簿','买方婚姻状况证明（结婚证、离婚证或单身声明）','买卖合同','买方贷款的：按银行要求准备贷款资料']}};
-const daiMatsFor=(t,sub,dis,side)=>(t==='旧证换证'&&sub==='违建合法化后换证'?DAI_WJ_MAT:t==='危房重建'&&sub==='城镇自建房'?DAI_RB_TOWN_MAT:t==='危房重建'&&sub==='近河涌（水利管理范围）'?DAI_RB_RIVER_MAT:side&&DAI_MAT_SIDE[t]&&DAI_MAT_SIDE[t][side]||DAI_MAT[t]).concat(dis?[DAI_COURT_MAT]:[],[DAI_PROXY]).map(x=>({t:x,ok:false}));
+  '过户手续':{o:['卖方身份证原件及复印件（已婚的连同配偶的）','卖方户口本原件及复印件','卖方婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','不动产权证书原件及复印件（旧证、土地证一并带上）','买卖合同','卖方银行卡（收房款用）','卖方满五唯一的：结婚证（或离婚证和离婚协议书），配偶去世的带配偶死亡证明','要补地价的：股权证、居委出具的80方免补证明','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'],
+    b:['买方身份证原件及复印件（已婚的连同配偶的）','买方户口本原件及复印件','买方婚姻状况证明原件及复印件（结婚证、离婚证或单身声明）','买方再婚的：之前的离婚证和离婚协议（交税认定首套、二套要用；拿不出来的，可以在行政服务中心签保证书代替）','买方有未成年子女的：子女户口簿和出生证','买卖合同','买方银行卡（能大额转账或开通网银，交税用）']}};
+/* What the listing already tells: 满五唯一 or not, whether 补地价 can come up, whether there is a loan or a co-owner. '' when not known. */
+const p5=p=>!p?'':p.only5==='是'||!p.only5&&tagsOf(p).includes('满五唯一')?'y':p.only5==='否'?'n':'';
+const pPrem=p=>!p?'':p.cat==='商品房'||p.landType==='国有出让'||p.landType==='宅基地'?'n':p.landType==='国有划拨'||p.restrict==='补地价后不限'||tagsOf(p).some(t=>/补地价/.test(t))?'y':'';
+/* A job tied to a listing leaves out the items that listing rules out. */
+function matsForP(mats,p){
+  if(!p)return mats;
+  return mats.filter(x=>!(/满五唯一的：/.test(x.t)&&p5(p)==='n'||/^要补地价的：/.test(x.t)&&pPrem(p)==='n'||/^有贷款的：/.test(x.t)&&p.loan==='无贷款无抵押'||/^共有人同意/.test(x.t)&&p.coOwner==='无共有人'));
+}
+const daiP=d=>d&&d.pid&&S.items.get(d.pid)&&!S.items.get(d.pid).deleted?S.items.get(d.pid):null;
+/* What the bank needs when the buyer takes a mortgage (the user's checklist, 2026-12-17). The buyer's payment method decides whether these join the list; while it is not settled they are listed as "if the buyer takes a mortgage". */
+const DAI_PAYS=['还没定','按揭','全款'];
+const daiPayOK=t=>t==='过户手续'||t==='亲属买卖';
+const daiPay=d=>d&&daiPayOK(d.type)&&(d.pay==='按揭'||d.pay==='全款')?d.pay:'';
+const LOAN_B=['定金、首付款收据或转账凭证','供款账户复印件','收入证明及银行半年流水（收入一般要达到：这套月供加家里其他贷款月供，合计×2.2，以银行要求为准）'],LOAN_O=['房产信息查询表复印件','收款账户复印件'];
+function loanMats(side,pay){
+  if(pay==='全款')return [];
+  const tag=who=>pay==='按揭'?(side?'':who+'：'):side?'买方按揭的：':who==='买方'?'买方按揭的：':'卖方（买方按揭的）：';
+  return [...(side!=='o'?LOAN_B.map(x=>tag('买方')+x):[]),...(side!=='b'?LOAN_O.map(x=>tag('卖方')+x):[])];
+}
+/* Materials wording used before 2026-12-17, so a changed list can tell the agent's own added items from the old defaults. */
+const DAI_MAT_OLD=[...new Set(['双方身份证原件','户口簿','不动产权证书原件（旧证、土地证一并带上）','双方婚姻状况证明（结婚证、离婚证或单身声明）','买卖合同','有贷款的：银行结清证明或带押过户资料','共有人同意出售的书面意见（如有共有人）'].concat(['双方身份证原件','户口簿','不动产权证书原件（旧证、土地证一并带上）','双方婚姻状况证明（结婚证、离婚证或单身声明）','亲属关系证明（户口簿、出生证明或派出所、村居证明）','买卖合同','有贷款的：银行结清证明或带押过户资料'],['卖方身份证原件','卖方户口簿','卖方婚姻状况证明（结婚证、离婚证或单身声明）','买方身份证原件','买方户口簿','买方婚姻状况证明（结婚证、离婚证或单身声明）','买方贷款的：按银行要求准备贷款资料','买方再婚的：之前的离婚证和离婚协议（交税认定首套、二套要用）']))];
+const daiMatsFor=(t,sub,dis,side,pay)=>(t==='旧证换证'&&sub==='违建合法化后换证'?DAI_WJ_MAT:t==='危房重建'&&sub==='城镇自建房'?DAI_RB_TOWN_MAT:t==='危房重建'&&sub==='近河涌（水利管理范围）'?DAI_RB_RIVER_MAT:side&&DAI_MAT_SIDE[t]&&DAI_MAT_SIDE[t][side]||DAI_MAT[t]).concat(dis?[DAI_COURT_MAT]:[],daiPayOK(t)?loanMats(side||'',pay||''):[],[DAI_PROXY]).map(x=>({t:x,ok:false}));
+/* When the business, side or payment changes: the new default list, keeping every ticked item and every item the agent added by hand. */
+let DAI_MAT_ALL=null;
+function daiMatsAll(){
+  if(DAI_MAT_ALL)return DAI_MAT_ALL;const a=new Set(DAI_MAT_OLD);
+  DAI_TYPES.forEach(t=>['',...DAI_SUBS,...DAI_RB_SUBS].forEach(sub=>['','o','b'].forEach(side=>DAI_PAYS.forEach(pay=>[false,true].forEach(dis=>daiMatsFor(t,sub,dis,side,pay).forEach(x=>a.add(x.t)))))));
+  return DAI_MAT_ALL=a;
+}
+/* A ticked item still counts under its new wording: "买方按揭的：X" becomes "买方：X" or "X", and "双方X" covers "卖方X" and "买方X". */
+function matSame(o,f){
+  if(o===f)return true;
+  const L=/^(买方按揭的：|卖方（买方按揭的）：|买方：|卖方：)/;
+  if(L.test(o)||L.test(f))return o.replace(L,'')===f.replace(L,'');
+  if(o.replace(/）$/,'')+'；'===f.replace(/；[^；]*）$/,'；'))return true;
+  const m=o.match(/^双方(.+)$/);return !!m&&(f==='卖方'+m[1]||f==='买方'+m[1]);
+}
+function daiMatsMerge(old,fresh){
+  const all=daiMatsAll(),olds=(old||[]).map(x=>({t:x.t,ok:!!x.ok})),used=new Set();
+  const out=fresh.map(f=>{let ok=false;olds.forEach((o,i)=>{if(o.t===f.t||o.ok&&matSame(o.t,f.t)){used.add(i);if(o.ok)ok=true}});return {t:f.t,ok}});
+  const have=new Set(out.map(x=>x.t));
+  olds.forEach((o,i)=>{if(!used.has(i)&&!have.has(o.t)&&(o.ok||!all.has(o.t))){out.push(o);have.add(o.t)}});
+  return out;
+}
 /* How long these take right now, from the agent's own experience (Dec 2026): re-survey and new certificate 9-12 months; with a relatives' dispute the lawsuit runs alongside the survey and other work, 1-3 years in all. Told to the client up front so the wait is not a surprise. */
 const DAI_SPAN_WJ=[9,12],DAI_SPAN_COURT=[12,36];
 function daiSpan(d){return d.dispute?DAI_SPAN_COURT:daiWJ(d)?DAI_SPAN_WJ:null}
@@ -4830,7 +4902,7 @@ function daiFormHTML(){
   <div class="fgrid" data-dshow="from">${inp('d_from',(r[0]||'转出方')+'姓名',d.from,'')}${inp('d_fromPhone',(r[0]||'转出方')+'电话',d.fromPhone,'','tel')}</div>
   <div class="fgrid">${inp('d_to',r[1]+'姓名',d.to,'')}${inp('d_toPhone',r[1]+'电话',d.toPhone,'','tel')}</div>
   <div class="fgrid" data-dshow="peer">${inp('d_peer','合作同行',d.peer,'对方经纪人姓名')}${inp('d_peerPhone','同行电话',d.peerPhone,'','tel')}</div>
-  <div class="fgrid"><div data-dshow="rel">${daiSel('d_rel',DAI_REL,d.rel||'','双方亲属关系')}</div><div data-dshow="why">${daiSel('d_why',DAI_WHY,d.why||'','析产原因')}</div><div data-dshow="dispute">${daiSel('d_dispute',['没有','有，需要诉讼'],d.dispute?'有，需要诉讼':'没有','亲属产权纠纷（整体约 1–3 年）')}</div><div data-dshow="price">${inp('d_price','成交价（万）',d.price,'','num')}</div></div>
+  <div class="fgrid"><div data-dshow="rel">${daiSel('d_rel',DAI_REL,d.rel||'','双方亲属关系')}</div><div data-dshow="why">${daiSel('d_why',DAI_WHY,d.why||'','析产原因')}</div><div data-dshow="dispute">${daiSel('d_dispute',['没有','有，需要诉讼'],d.dispute?'有，需要诉讼':'没有','亲属产权纠纷（整体约 1–3 年）')}</div><div data-dshow="price">${inp('d_price','成交价（万）',d.price,'','num')}</div><div data-dshow="pay">${daiSel('d_pay',DAI_PAYS,d.pay==='按揭'||d.pay==='全款'?d.pay:'还没定','买方付款方式')}</div></div>
   <div class="fgrid">${inp('d_fee','代办费（元）',d.fee,'','num')}${inp('d_paid','已收（元）',d.paid,'','num')}</div>
   <label class="fld" for="d_note"><span>备注</span><textarea id="d_note" rows="2" placeholder="如 业主周三下午才有空、要带押过户">${esc(d.note||'')}</textarea></label>
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="dai-save">保存</button></div>`;
@@ -4838,7 +4910,7 @@ function daiFormHTML(){
 function daiFormSync(){
   const t=($('#d_type')||{}).value||'过户手续',r=DAI_ROLE[t]||DAI_ROLE['过户手续'];
   const side=daiSideOK(t)?DAI_SIDE_K[($('#d_side')||{}).value]||'':'';
-  const show={rbsub:t==='危房重建',dispute:daiCanDispute(t),sub:t==='旧证换证',from:t!=='旧证换证'&&t!=='危房重建',rel:t==='亲属买卖'||t==='赠与'||t==='继承',why:t==='析产',price:t==='过户手续'||t==='亲属买卖',side:daiSideOK(t),peer:!!side};
+  const show={rbsub:t==='危房重建',dispute:daiCanDispute(t),sub:t==='旧证换证',from:t!=='旧证换证'&&t!=='危房重建',rel:t==='亲属买卖'||t==='赠与'||t==='继承',why:t==='析产',price:t==='过户手续'||t==='亲属买卖',side:daiSideOK(t),peer:!!side,pay:daiPayOK(t)};
   document.querySelectorAll('#sheet [data-dshow]').forEach(e=>{e.hidden=!show[e.dataset.dshow]});
   const lab=(id,txt)=>{const e=$('#'+id);if(e&&e.previousElementSibling)e.previousElementSibling.textContent=txt};
   const opt=k=>side&&side!==k?'（对方的，可不填）':'';
@@ -4859,18 +4931,20 @@ function daiSave(){
   const num=k=>{const n=Number(v(k));return v(k)&&n>=0?n:''};
   const sub=t==='旧证换证'?(v('d_sub')||'普通换证'):t==='危房重建'?(v('d_rbsub')||'农村宅基地房'):'',dispute=daiCanDispute(t)&&v('d_dispute')==='有，需要诉讼';
   const side=daiSideOK(t)?DAI_SIDE_K[v('d_side')]||'':'';
-  const base={type:t,sub,dispute,side,peer:side?v('d_peer'):'',peerPhone:side?v('d_peerPhone'):'',town:v('d_town'),addr:v('d_addr'),from:t==='旧证换证'||t==='危房重建'?'':v('d_from'),fromPhone:t==='旧证换证'||t==='继承'||t==='危房重建'?'':v('d_fromPhone'),to:v('d_to'),toPhone:v('d_toPhone'),rel:v('d_rel'),why:v('d_why'),price:num('d_price'),fee:num('d_fee'),paid:num('d_paid'),note:v('d_note')};
+  const pay=daiPayOK(t)&&(v('d_pay')==='按揭'||v('d_pay')==='全款')?v('d_pay'):'';
+  const base={type:t,sub,dispute,side,pay,peer:side?v('d_peer'):'',peerPhone:side?v('d_peerPhone'):'',town:v('d_town'),addr:v('d_addr'),from:t==='旧证换证'||t==='危房重建'?'':v('d_from'),fromPhone:t==='旧证换证'||t==='继承'||t==='危房重建'?'':v('d_fromPhone'),to:v('d_to'),toPhone:v('d_toPhone'),rel:v('d_rel'),why:v('d_why'),price:num('d_price'),fee:num('d_fee'),paid:num('d_paid'),note:v('d_note')};
   let o;
   if(old){
     o={...old,...base};
     /* A type change resets the materials list only while nothing on it has been ticked. */
-    const moved=old.type!==t||(old.sub||'')!==sub||!!old.dispute!==dispute||daiSide(old)!==side;
-    if(moved&&!(old.mats||[]).some(x=>x.ok))o.mats=daiMatsFor(t,sub,dispute,side);
+    const moved=old.type!==t||(old.sub||'')!==sub||!!old.dispute!==dispute||daiSide(old)!==side||daiPay(old)!==pay;
+    if(moved)o.mats=daiMatsMerge(old.mats,matsForP(daiMatsFor(t,sub,dispute,side,pay),daiP(old)));
     else if(dispute&&!(o.mats||[]).some(x=>x.t===DAI_COURT_MAT))o.mats=(o.mats||[]).concat([{t:DAI_COURT_MAT,ok:false}]);
     if(!!old.dispute!==dispute)o.logs=[{ts:Date.now(),t:dispute?'标记：涉及亲属产权纠纷，需诉讼':'取消产权纠纷标记'}].concat(o.logs||old.logs||[]);
+    if(daiPay(old)!==pay&&old.type===t)o.logs=[{ts:Date.now(),t:'买方付款方式：'+(pay||'还没定')}].concat(o.logs||old.logs||[]);
     if(daiSide(old)!==side&&old.type===t)o.logs=[{ts:Date.now(),t:side?'改为'+daiSideTxt(o):'改为买卖双方都跟'}].concat(o.logs||old.logs||[]);
     if(old.type!==t||(old.sub||'')!==sub)o.logs=[{ts:Date.now(),t:'业务改为：'+daiType(o)}].concat(o.logs||old.logs||[]);
-  }else o={id:'d'+rid(),kind:'d',created:Date.now(),status:'进行中',st:{},mats:daiMatsFor(t,sub,dispute,side),...daiFromP(S.sheet.pre),logs:[{ts:Date.now(),t:'开单：'+(t==='旧证换证'&&sub==='违建合法化后换证'?'违建合法化换证':t==='危房重建'?'危房重建（'+sub.replace(/（.*）$/,'')+'）':t)+(side?'（'+(side==='o'?'只跟卖方':'只跟买方')+'）':'')}],...base};
+  }else o={id:'d'+rid(),kind:'d',created:Date.now(),status:'进行中',st:{},mats:matsForP(daiMatsFor(t,sub,dispute,side,pay),S.sheet.pre&&S.sheet.pre.pid&&S.items.get(S.sheet.pre.pid)),...daiFromP(S.sheet.pre),logs:[{ts:Date.now(),t:'开单：'+(t==='旧证换证'&&sub==='违建合法化后换证'?'违建合法化换证':t==='危房重建'?'危房重建（'+sub.replace(/（.*）$/,'')+'）':t)+(side?'（'+(side==='o'?'只跟卖方':'只跟买方')+'）':'')}],...base};
   put(o);
   const lp=!old&&o.pid&&S.items.get(o.pid);if(lp)put({...lp,logs:[{ts:Date.now(),t:'开了代办单跟进过户'+(has(o.fee)?'，代办费 '+o.fee+' 元':'')}].concat(lp.logs||[])},{keep:true});
   S.sheet={type:'dai',id:o.id,back:S.sheet.back};S.resetTop=true;render();renderSheet(true);toast(old?'已保存':'已开单');
@@ -4886,13 +4960,14 @@ function daiProgText(d){
 function daiMatText(d){
   const miss=(d.mats||[]).filter(x=>!x.ok).map(x=>'□ '+x.t);
   if(!miss.length)return '';
-  return [(daiWho(d)==='未填姓名'?'':daiWho(d))+'您好，办'+daiClientType(d)+'需要准备这些材料：'].concat(miss,['都要带原件。以登记中心当天的要求为准，有变化我再告诉您。']).join('\n');
+  const bank=miss.some(x=>/按揭|供款|流水|收款账户|查询表|首付/.test(x));
+  return [(daiWho(d)==='未填姓名'?'':daiWho(d))+'您好，办'+daiClientType(d)+'需要准备这些材料：'].concat(miss,[(daiPayOK(d.type)?'证件带原件，另备一份复印件。':'都要带原件。')+'以登记中心'+(bank?'和银行':'')+'当天的要求为准，有变化我再告诉您。']).join('\n');
 }
 function daiHTML(d){
   const st=daiSt(d),nx=daiNext(d),r=DAI_ROLE[d.type]||DAI_ROLE['过户手续'],fee=Number(d.fee)||0,paid=Number(d.paid)||0;
   const who=[r[0]&&(d.from||d.fromPhone)?`<div class="acts mact"><span class="note" style="align-self:center">${esc(r[0])}：${esc(d.from||'')}</span>${telBtn('电话',d.fromPhone)}</div>`:'',(d.to||d.toPhone)?`<div class="acts mact"><span class="note" style="align-self:center">${esc(r[1])}：${esc(d.to||'')}</span>${telBtn('电话',d.toPhone)}</div>`:''].join('');
   const peer=daiSide(d)&&(d.peer||d.peerPhone)?`<div class="acts mact"><span class="note" style="align-self:center">合作同行：${esc(d.peer||'')}</span>${telBtn('电话',d.peerPhone)}</div>`:'';
-  const facts=[daiSide(d)?(daiSide(d)==='o'?'只负责卖方（业主）这一边':'只负责买方（客户）这一边'):'',d.dispute?'涉及亲属产权纠纷，需诉讼':'',d.rel?(d.type==='继承'?'与被继承人关系：':'双方是')+d.rel:'',d.why?'析产原因：'+d.why:'',has(d.price)?'成交价 '+d.price+' 万':''].filter(Boolean).join(' · ');
+  const facts=[daiSide(d)?(daiSide(d)==='o'?'只负责卖方（业主）这一边':'只负责买方（客户）这一边'):'',daiPay(d)?'买方'+daiPay(d):'',d.dispute?'涉及亲属产权纠纷，需诉讼':'',d.rel?(d.type==='继承'?'与被继承人关系：':'双方是')+d.rel:'',d.why?'析产原因：'+d.why:'',has(d.price)?'成交价 '+d.price+' 万':''].filter(Boolean).join(' · ');
   const cn=daiCourtNext(d),wait=k=>daiIsFile(k)&&!!cn;
   const stepRow=(k,cur)=>{const x=st[k]||{};
     return `<div class="row stp${x.done?' done':k===cur?' cur':''}"${!x.done&&k===cur?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}</span>`:`${wait(k)?'<span class="m">要等判决生效后才能递件</span>':''}${planInputs(k,x,'data-dstep',d.id)}`}</span>${x.done?`<button class="chip" data-act="dai-undo" data-k="${esc(k)}" data-id="${esc(d.id)}">撤销</button>`:`<button class="chip" data-act="dai-done" data-k="${esc(k)}" data-id="${esc(d.id)}">完成</button>`}</div>`};
@@ -4903,9 +4978,9 @@ function daiHTML(d){
   return `<div class="sh-head"><div><h3>${esc(daiWho(d))} · ${esc(daiType(d))}</h3><p>${esc([d.town,d.addr,d.status].filter(Boolean).join(' · '))}</p></div></div>
   ${who}${peer}${facts?`<p class="note">${esc(facts)}</p>`:''}${(lp=>lp?`<div class="acts mact"><span class="note" style="align-self:center">来自房源</span><button class="chip" data-act="open" data-id="${esc(lp.id)}">${esc([lp.name,lp.addr].filter(Boolean).join(' '))}</button></div>`:'')(d.pid&&S.items.get(d.pid)&&!S.items.get(d.pid).deleted?S.items.get(d.pid):null)}${d.note?`<p class="note">备注：${esc(d.note)}</p>`:''}${d.type==='析产'?`<div class="acts"><button class="btn" data-act="ct-open" data-id="${esc(d.id)}" data-k="dv" data-back="dai">离婚协议书模板（析产过户用）</button></div>`:d.type==='过户手续'||d.type==='亲属买卖'?`<div class="acts"><button class="btn" data-act="ct-open" data-id="${esc(d.id)}" data-back="dai">买卖合同模板</button></div>`:''}
   <div class="sec"><b>办理进度${nx||cn?'':' · 全部完成'}</b>${daiSpan(d)&&(nx||cn)?`<p class="note">${esc(daiSpanTxt(d))}。${esc(daiEta(d))}。</p>`:''}${daiWJ(d)?'<p class="note">各镇街做法不一、政策常有调整，每一步先跟镇街和登记中心确认。小产权房、占用基本农田或生态红线的建筑不能登记，开单前先确认。</p>':''}${daiRBRiver(d)?'<p class="note">顺德《围内河涌管理实施办法》：主干河涌按堤脚线（或最高控制水位岸线、护岸顶边线）后退 10 米、支干河涌和支涌后退 5 米划为管理范围；范围内已建成的合法房屋不能单独在原址重建、改建、扩建，由镇街按河段统筹处置，方案报区水利部门同意后实施，鉴定为危房的优先安置。原址重建还是安置，以镇街方案为准，不要先答应客户。</p>':daiRB(d)?'<p class="note">先批后建：'+(daiRBTown(d)?'按区自然资源部门要求办好规划许可等手续':'拿到宅基地批准书和乡村建设规划许可证')+'才能拆旧动工，没批先拆会被当成违法建设。各镇街做法不一，每步先确认。'+(daiRBTown(d)?'':'城镇户口继承的村里老屋，一般只能修缮、不能整体拆了重建；一户多处宅基地的，一般只允许翻建一处。')+'</p>':''}${steps}<div class="acts"><button class="btn pri" data-act="dai-prog-copy" data-id="${esc(d.id)}">复制进度消息给客户</button></div></div>
-  <div class="sec"><b>材料 · 已收 ${got}/${tot}</b><p class="note">常用材料，以登记中心当天要求为准。点一下打勾，可以自己增删。</p>${mats}
+  <div class="sec"><b>材料 · 已收 ${got}/${tot}</b><p class="note">常用材料，以登记中心${daiPayOK(d.type)&&daiPay(d)!=='全款'?'和银行':''}当天要求为准。点一下打勾，可以自己增删。</p>${mats}
     <div class="fgrid" style="grid-template-columns:1fr auto;align-items:end"><label class="fld" for="d_madd"><span>加一项材料</span><input id="d_madd" type="text" placeholder="如 村委证明"></label><button class="btn" data-act="dai-madd" data-id="${esc(d.id)}">加上</button></div>
-    ${got<tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制还缺的材料给客户</button></div>`:''}</div>
+    ${got<tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制还缺的材料给客户</button></div>`:''}${daiPayOK(d.type)?loanDocBtns(d.id,daiSide(d)?[daiSide(d)]:['b','o'],daiPay(d)!=='全款',true):''}</div>
   <div class="sec"><b>代办费</b>${fee>0?`<p class="note">共 ${fee} 元，已收 ${paid} 元，${daiOwe(d)>0?'还差 '+daiOwe(d)+' 元':'已收齐'}。</p>`:'<p class="note">还没填代办费，可以在“编辑”里填。</p>'}
     ${fee>0&&daiOwe(d)>0?`<div class="fgrid" style="grid-template-columns:1fr auto auto;align-items:end"><label class="fld" for="d_pay"><span>这次收了（元）</span><input id="d_pay" type="number" inputmode="decimal" step="any"></label><button class="btn" data-act="dai-pay" data-id="${esc(d.id)}">记收款</button><button class="btn" data-act="dai-payall" data-id="${esc(d.id)}">收齐了</button></div>`:''}</div>
   ${logs?`<div class="sec"><b>记录</b>${logs}</div>`:''}
@@ -6439,10 +6514,11 @@ document.addEventListener('click',e=>{
     else if(a==='cwon'){S.sheet={type:'cwon',id};renderSheet(true)}
     else if(a==='cwon-pick')cwonPick(S.sheet.id,el.dataset.p);
     else if(a==='prog-start'){const p=S.items.get(el.dataset.id);if(p){const s2={'签约':{done:todayStr()}};progSave(p,s2,{loan:p.pay==='按揭'})}}
-    else if(a==='prog-loan'){const p=S.items.get(el.dataset.id);if(p)progSave(p,null,{loan:!p.prog.loan})}
+    else if(a==='prog-loan'){const p=S.items.get(el.dataset.id);if(p){const loan=!p.prog.loan;progSave(p,null,{loan});daiPaySync(daiOfP(p),loan?'按揭':'全款')}}
     else if(a==='prog-done'||a==='prog-undo'){const p=S.items.get(el.dataset.id);if(p){const k=el.dataset.k,s2={...progOf(p)};s2[k]={...(s2[k]||{}),done:a==='prog-done'?todayStr():''};const o=progSave(p,s2),care=k==='交楼'?(a==='prog-done'?addDays(30):''):o.care;put({...o,care:care||'',logs:[{ts:Date.now(),t:(a==='prog-done'?'交易进度：'+k+' 完成':'交易进度：撤销 '+k)}].concat(o.logs||[])});
       const ld=daiOfP(p);if(ld&&P2D[k]&&daiSteps(ld).includes(P2D[k]))daiSet(ld,P2D[k],a==='prog-done'?todayStr():'','（房源交易进度同步）');renderSheet(true);if(a==='prog-done')toast(progNext(S.items.get(p.id))?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'交易手续全部完成。一个月后会提醒你问候一下买卖双方')}}
     else if(a==='p2dai'){const p=S.items.get(el.dataset.id);if(p){const d=daiOfP(p);if(d){S.daiDel='';S.sheet={type:'dai',id:d.id,back:p.id}}else S.sheet={type:'daiForm',pre:p2daiPre(p),back:p.id};S.resetTop=true;renderSheet(true);if(!d)daiFormSync()}}
+    else if(a==='loandoc'){const o=S.items.get(el.dataset.id),sd=el.dataset.side==='o'?'o':'b',gh=el.dataset.kind==='gh';if(o){const nm=String((o.kind==='c'?o.name:o.kind==='d'?(sd==='o'?o.from:o.to):sd==='o'?o.owner:(ctCfParty(o,'b')||{}).n)||'').trim();copyOut(gh?ghDocText(sd,nm,o.kind==='p'?o:daiP(o)):loanDocText(sd,nm),'已复制'+(sd==='b'?'买方':'卖方')+'的'+(gh?'过户':'按揭')+'资料，可以粘贴到微信')}}
     else if(a==='prog-copy'){const p=S.items.get(el.dataset.id);if(p)copyOut(progText(p),'已复制进度消息')}
     else if(a==='ph-save'){const o=S.sheet&&S.items.get(S.sheet.id);if(o){toast('正在准备照片…');savePhotosOf(o.id)}}
     else if(a==='poster'){const o=S.sheet&&S.items.get(S.sheet.id);if(o&&!pActive(o)){toast('已成交或已下架的房源不再做推广');return}runPoster()}
