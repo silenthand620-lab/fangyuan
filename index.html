@@ -608,7 +608,6 @@ const PF=[
  {k:'shops',l:'铺位 个数',t:'num',show:(c,d,l,v)=>v==='出租屋'},
  {k:'area',l:'建筑面积 ㎡',t:'num'},
  {k:'land',l:'占地面积 ㎡',t:'num',show:c=>c!=='商品房'},
- {k:'lift',l:'电梯',t:'sel',o:['','有电梯','无电梯'],show:(c,d,l,v)=>v==='出租屋'},
  {k:'price',l:'价格',t:'num',u:1},
  {k:'floorPrice',l:'业主底价',t:'num',u:1},
  {k:'landType',l:'土地性质',t:'sel',o:['','国有出让','国有划拨','集体','宅基地','其他','集体合同','集体流转','国有土地证'],m:1,show:c=>c!=='商品房'},
@@ -620,6 +619,7 @@ const PF=[
  {k:'buildReq',l:'报建条件',t:'sel',o:['','不限','需本村村民固化额','需一户一宅'],m:1,show:(c,deal)=>deal!=='出租'&&['地皮','单家','联排别墅','独栋别墅'].includes(c)},
  {k:'village',l:'所属村居',t:'sel',dyn:1,o:[],m:1,show:(c,deal,lt)=>LIMITED.includes(lt)&&!NOLIMIT_CATS.includes(c)||['单家','联排别墅','独栋别墅','出租屋','地皮'].includes(c)},
  {k:'floor',l:'楼层',t:'text',ph:'如 12/28',m:1,show:c=>c!=='地皮'},
+ {k:'lift',l:'电梯',t:'sel',o:['','有电梯','无电梯'],m:1,show:c=>c!=='地皮'},
  {k:'orient',l:'朝向',t:'text',m:1,show:c=>c!=='厂房'&&c!=='地皮'&&c!=='出租屋'},
  {k:'deco',l:'装修',t:'sel',o:['','毛坯','简装','精装','豪装'],m:1,show:c=>!NODECO.includes(c)},
  {k:'year',l:'建成年份',t:'num',m:1,show:c=>c!=='地皮'},
@@ -749,11 +749,27 @@ function dealBlock(p){
   const qs=pActive(p)?askSort(ASKP.filter(x=>askOn(x)&&x[0](p))):[];
   return `<div class="sec"><b>${isRent(p)?'租盘':'售盘'}登记资料和成交要点（仅自己可见）</b>${f.length?`<dl class="facts" style="grid-template-columns:1fr 1fr">${f.map(x=>`<div${x[2]?' class="w"':''}><dt>${x[0]}</dt><dd>${segs(x[1])}</dd></div>`).join('')}</dl>`:''}${qs.length?`<p class="note">还没登记的 ${qs.length} 项，问到了点一下就填：</p>${askList(p,'p',qs,ASKP)}${ownerAskText(p)?`<div class="acts mact"><button class="qb" data-act="ask-copy" data-id="${esc(p.id)}">复制待确认事项，发给业主</button></div>`:''}`:'<p class="note">登记资料已经齐了。</p>'}</div>`;
 }
+/* In the listing form these selling points are set by a field of their own (满二 and 满五唯一 by the tax questions, 带电梯 by 电梯, 可入车 by 能否入车), so the chip is not shown twice. A tag already on the listing fills its field. */
+const TAG_FIELD=[['满二','over2','是'],['满五唯一','only5','是'],['带电梯','lift','有电梯'],['可入车','car','可入车']];
+const TAX_FIELDS=['over2','only5'];
+const formState=()=>{const g=k=>{const e=$('#f_'+k);return e?e.value:''};const cat=g('cat');return {cat,deal:g('deal'),lt:g('landType'),vc:cat==='厂房'&&g('useNow')==='出租屋'?'出租屋':cat}};
+const pState=o=>({cat:o.cat||'',deal:o.deal||'',lt:o.landType||'',vc:o.cat==='厂房'&&useNowOf(o)==='出租屋'?'出租屋':(o.cat||'')});
+const tfShown=(k,st)=>{const f=PF.find(x=>x.k===k);return !!f&&(!f.show||f.show(st.cat,st.deal,st.lt,st.vc))&&!(f.d&&offFields().has(k))};
+const tfHidden=st=>TAG_FIELD.filter(([,k])=>tfShown(k,st)||(st.deal==='出租'&&TAX_FIELDS.includes(k))||(k==='lift'&&st.cat==='地皮')).map(x=>x[0]);
+function tfMove(tags,st,get,set){
+  const hid=tfHidden(st);
+  return tags.filter(t=>{
+    const x=TAG_FIELD.find(y=>y[0]===t);if(!x||!hid.includes(t))return true;
+    if(tfShown(x[1],st)){if(!get(x[1]))set(x[1],x[2]);return false}
+    return !(st.deal==='出租'&&TAX_FIELDS.includes(x[1]));
+  });
+}
 function renderTags(){
   const el=$('#tagbox');if(!el)return;
-  const fc=$('#f_cat')?$('#f_cat').value:'';
-  const base=S.sheet&&S.sheet.kind==='p'?TAGS.filter(t=>!AUTO_TAGS.includes(t)&&!(t==='可入车'&&CAR_CATS.includes(fc))):TAGS;
-  const all=base.concat(S.formTags.filter(t=>!base.includes(t)));
+  const pf=S.sheet&&S.sheet.type==='form'&&S.sheet.kind==='p',st=pf?formState():null,hid=pf?tfHidden(st):[];
+  if(pf)S.formTags=tfMove(S.formTags,st,k=>($('#f_'+k)||{}).value,(k,v)=>{const e=$('#f_'+k);if(e)e.value=v});
+  const base=TAGS.filter(t=>!hid.includes(t));
+  const all=base.concat(S.formTags.filter(t=>!base.includes(t)&&!hid.includes(t)));
   el.innerHTML=all.map(t=>`<button class="chip${S.formTags.includes(t)?' on':''}" data-act="tagtoggle" data-v="${esc(t)}">${esc(t)}</button>`).join('');
 }
 /* Factories are described in their own terms. */
@@ -767,9 +783,10 @@ function refreshLt(cat){
 }
 function applyCat(){
   const c=$('#f_cat');if(!c||!S.sheet||S.sheet.kind!=='p')return;
-  const cat=c.value;refreshLt(cat);if(c.dataset.lastCat!==cat){c.dataset.lastCat=cat;renderTags()}
+  const cat=c.value;refreshLt(cat);
   const deal=$('#f_deal')?$('#f_deal').value:'',lt=$('#f_landType')?$('#f_landType').value:'';
   const un=$('#f_useNow')?$('#f_useNow').value:'',vc=cat==='厂房'&&un==='出租屋'?'出租屋':cat;
+  if(c.dataset.lastCat!==cat+'|'+deal+'|'+vc){c.dataset.lastCat=cat+'|'+deal+'|'+vc;renderTags()}
   const offF=offFields();
   PF.forEach(f=>{if(f.show||(f.d&&offF.has(f.k))){const el=$('#f_'+f.k);if(el)el.closest('.fld').hidden=(f.show?!f.show(cat,deal,lt,vc):false)||(!!f.d&&offF.has(f.k))}});
   const rent=$('#f_rent'),g1=$('#g1'),g2=$('#g2');
@@ -778,6 +795,13 @@ function applyCat(){
     if(vc==='出租屋')g1.insertBefore(fld,$('#f_owner').closest('.fld'));
     else if(fld.parentNode!==g2)g2.insertBefore(fld,$('#f_district').closest('.fld'));
     fld.querySelector('span').textContent=vc==='出租屋'?'月租金收入 元':'现有月租 元（带租约时填）';
+  }
+  /* 电梯 sits with the main facts for a rental building, and next to 楼层 for everything else. */
+  const lf=$('#f_lift');
+  if(lf&&g1&&g2){
+    const fld=lf.closest('.fld'),pr=$('#f_price'),fl=$('#f_floor');
+    if(vc==='出租屋'){if(fld.parentNode!==g1&&pr)g1.insertBefore(fld,pr.closest('.fld'))}
+    else if(fld.parentNode!==g2)g2.insertBefore(fld,fl?fl.closest('.fld').nextSibling:g2.firstChild);
   }
   const fl=$('#f_floor');
   if(fl){fl.closest('.fld').querySelector('span').textContent=floorLabel(cat);fl.placeholder=floorLabel(cat)==='层数'?'如 3.5':'如 12/28'}
@@ -1545,11 +1569,11 @@ function liveDeals(){
 /* One deal = who, where the price stands, one thing worth doing, and the two or three buttons used most. Everything else is one tap away in the listing. */
 function dealRow(d){
   const {c,p}=d,s=pairSum(c,p),u=isRent(p)?'元/月':'万',fl=has(p.floorPrice)?Number(p.floorPrice):null;
-  let line=d.state,hint='',good=false;
+  let line=d.state,hint='';
   if(s){
     const a=[];if(s.lastC!=null)a.push('客户 '+s.lastC);if(s.lastO!=null)a.push((s.oc?'业主 ':'挂牌 ')+s.lastO);
     if(s.lastC!=null&&s.lastO!=null)a.push(s.lastO>s.lastC?'差 '+r2(s.lastO-s.lastC)+u:'价格谈拢');else a[a.length-1]+=u;
-    if(s.lastC!=null&&fl!=null&&s.lastC<(s.lastO==null?Infinity:s.lastO)){if(s.lastC>=fl){hint='已到底价，可以促成';good=true}else if(s.lastO==null||fl<s.lastO)a.push('离底价 '+r2(fl-s.lastC)+u)}
+    if(s.lastC!=null&&fl!=null&&s.lastC<(s.lastO==null?Infinity:s.lastO)){if(s.lastC>=fl)hint='已到底价，可以促成';else if(s.lastO==null||fl<s.lastO)a.push('离底价 '+r2(fl-s.lastC)+u)}
     line=a.join(' · ');
   }
   const dn=c.next&&isActive(c)?diffDays(c.next):null,cdue=dn!=null&&dn<=0;
@@ -1957,7 +1981,8 @@ function formHTML(sh){
   const isP=sh.kind==='p',fields=isP?PF:CF;
   const last=isP&&!sh.id?(props().sort((a,b)=>(b.created||0)-(a.created||0))[0]||{}):{};
   const o=sh.id?S.items.get(sh.id):(isP?{deal:'出售',status:'有效',shared:'是',district:last.district||'',cat:last.cat||''}:{deal:'买房',stage:'B'});
-  const val=f=>f.k==='useNow'&&isP?useNowOf(o):o[f.k]==null?'':o[f.k];
+  const pre=isP&&S.formPre&&S.formPre._id===(sh.id||null)?S.formPre:{};
+  const val=f=>f.k==='useNow'&&isP?useNowOf(o):(o[f.k]==null||o[f.k]==='')&&pre[f.k]?pre[f.k]:o[f.k]==null?'':o[f.k];
   return `<div class="sh-head"><h3>${sh.id?'编辑':'录入'}${isP?'房源':'客户'}</h3></div>
   ${isP&&!sh.id?`<div><button class="btn" data-act="batch-open">粘贴或口述资料，自动识别录入（可多套）</button></div>`:''}
   ${isP?`<details id="certbox"><summary>房产证自动填写${S.imgMax&&ON('cert')?'：拍照或粘贴文字':'：粘贴文字'}</summary><div class="sec" style="margin-top:8px"><textarea id="cert" rows="5" placeholder="把房产证（不动产权证）上的文字粘贴到这里，如：权利人、坐落、建筑面积、用途等"></textarea><div class="acts"><button class="btn pri" id="certbtn" data-act="cert">识别并填入</button>${S.imgMax&&ON('cert')?'<label class="btn" for="certimg">拍照或选照片识别</label><input id="certimg" type="file" accept="image/*" hidden>':''}</div><p class="note">只填入识别到的项目，已填的内容会被覆盖。价格证上没有，需要自己填。填完请核对。${S.imgMax&&ON('cert')?'照片会发送给 Claude 识别，并占用你账号的用量。':''}</p></div></details>`:''}
@@ -2188,7 +2213,6 @@ function hookTitle(p){
 /* 简装 reads flat in copy; say what the buyer gets instead. */
 const decoWord=p=>NODECO.includes(p.cat)||asRentBld(p)?'':p.deco==='简装'?'可按喜好重新设计':(p.deco||'');
 function canvaLocal(p){
-  let me=myCard();
   const style={'出租屋':'稳重务实，深蓝配白','厂房':'工业简洁，深灰配橙','商铺':'明快醒目，深蓝配黄','独栋别墅':'高级典雅，墨绿配米白','联排别墅':'高级典雅，墨绿配米白','单家':'清爽自然，绿色配白','地皮':'简洁大气，深蓝配白'}[vcat(p)]||'简洁明亮，深蓝配白';
   const inv=(p.cat==='厂房'||p.cat==='商铺')&&!isRent(p);
   const pts=inv?[p.rent?'现月租金'+Number(p.rent).toLocaleString()+'元':'',p.land?'占地'+p.land+'㎡':'',p.area?'建筑'+p.area+'㎡':'',p.power?'配电'+p.power+'千瓦':'',p.far?'容积率'+p.far:'',tagsOf(p).includes('临街')?'临街':'',p.landType==='国有出让'?'国有出让土地':''].filter(Boolean).slice(0,4):p.cat==='出租屋'?[p.rent?'现月租金'+Number(p.rent).toLocaleString()+'元':'',unitsTotal(p)?'共'+unitsTotal(p)+'套'+(p.shops?'＋'+p.shops+'个铺位':''):'',['国有出让','国有土地证'].includes(p.landType)?p.landType:'',p.year?p.year+'年建成':''].filter(Boolean).slice(0,4):LIFE_CATS.includes(p.cat)?tagsOf(p).concat([p.land?'占地'+p.land+'㎡':'']).filter(Boolean).slice(0,4):[p.rooms?p.rooms+'室':'',p.shops?p.shops+'个铺位':'',p.land&&p.cat!=='商品房'?'占地'+p.land+'㎡':'',p.area&&p.cat!=='出租屋'?'建筑'+p.area+'㎡':'',p.deco&&p.cat!=='出租屋'?decoWord(p):''].filter(Boolean).concat(tagsOf(p).filter(t=>!(p.cat==='出租屋'&&TAX_TAGS.includes(t)))).slice(0,4);
@@ -2613,7 +2637,7 @@ function promoBlock(o){
     ${o.status==='已成交'?`<div class="pgen"><button class="qb${pr&&pr.kind==='sold'?' pri':''}" data-act="promo" data-v="sold"${busy?' disabled':''}>写成交喜报</button></div>`:''}${pActive(o)?`<div class="pgen">${Object.keys(PROMO).filter(k=>k!=='canva'&&k!=='sold'&&k!=='reply').map(k=>`<button class="qb${pr&&pr.kind===k?' pri':''}" data-act="promo" data-v="${k}"${busy?' disabled':''}>${PROMO[k][0]}</button>`).join('')}</div>
     <button class="tg${S.cfg.yue?' on':''}" data-act="yue" role="switch" aria-checked="${S.cfg.yue?'true':'false'}"${busy?' disabled':''}><span class="sw"></span>视频口播用粤语</button>`:''}
     ${pActive(o)?`<div class="sec"><b>评论区有人问？做成回复视频</b><textarea id="rq" rows="2" placeholder="粘贴评论区的一条留言，如：这个价能按揭吗？">${esc(S.rqText||'')}</textarea><div><button class="qb${pr&&pr.kind==='reply'?' pri':''}" data-act="promo" data-v="reply"${busy?' disabled':''}>做成回复视频</button></div></div>`:''}
-    ${pActive(o)||o.status==='已成交'?`<label class="fld"><span>文案结尾的一句话介绍（可不填，填一次以后都带上）</span><input id="sig" maxlength="40" value="${esc(S.cfg.sig||'')}" placeholder="如：阿明，在勒流做单家8年，只讲实话"></label>`:''}
+    ${(pActive(o)||o.status==='已成交')&&!S.cfg.sig&&!S.viewer?'<p class="note">想在文案结尾带一句自我介绍，到“设置 › 我的名片”填一次就行。</p>':''}
     <div class="dacts"><button class="chip" data-act="promo" data-v="basic"${busy?' disabled':''}>基础信息</button>${pActive(o)?'<button class="chip" data-act="poster">生成海报</button>':''}${pActive(o)&&photosOf(o.id).length?`<button class="chip" data-act="ph-save">保存照片（${photosOf(o.id).length}张）</button>`:''}${sampleFn?'<button class="chip" data-act="tips-open">写干货文案</button>':''}</div>
     ${S.poster&&S.poster.id===o.id?(S.poster.busy?'<p class="note">海报生成中…</p>':S.poster.url?`<img class="poster" alt="推广海报" src="${S.poster.url}"><div class="acts" style="justify-content:center"><button class="btn pri" data-act="poster-save">保存图片</button></div><p class="note">照片用的是第一张（封面）。</p>`:''):''}
     ${pr&&pr.saved?`<p class="note">上次生成：${PROMO[pr.kind][0]}，${fmtTs(pr.saved)}</p>`:''}${pushNote(o)?`<p class="note">${esc(pushNote(o))}</p>`:''}
@@ -2707,7 +2731,7 @@ function leadFact(p,F){
 }
 /* A question the reader has lived through ("一家几代人住，房间是不是总不够分？"), answered in the next line by a fact this listing has. Each pair exists only when that fact is on record, so the answer is never made up. */
 function resonanceQs(p,extra){
-  const r=isRent(p),rb=asRentBld(p),tg=tagsOf(p),c=p.cat,n=Number(p.rooms),t=town(p)||'顺德',R=[];
+  const r=isRent(p),rb=asRentBld(p),tg=tagsOf(p),c=p.cat,n=Number(p.rooms),R=[];
   const add=(q,a,key,tq)=>R.push({q,a,key,tq});
   const car=(tg.includes('可入车')||p.car==='可入车')&&CAR_CATS.includes(c),gar=tg.includes('带花园')||!!p.garden,lift=p.lift==='有电梯'||tg.includes('带电梯');
   if(rb){
@@ -3102,6 +3126,10 @@ async function saveFiles(files,okMsg){
 /* Client pictures and texts name the place only down to the neighbourhood committee or village committee (商品房 keep the estate name, 厂房 the industrial park): taken from what the address itself says, else the 所属村居 you picked, else the town. */
 const placeOut=p=>{const a=areaLabel(p),t=town(p);return a&&a!==t?a+(t?'（'+t+'）':''):(p.district||a||'')};
 const myCard=()=>{let v=S.cfg.me||'';if(!v)try{v=localStorage.getItem('fy_me')||''}catch(e){}return v.trim()};
+/* 我的名片 is the one place for the agent's own details: the card line (pictures), the sign-off line (copy), and the full name and ID number for contracts. Name and ID stay on this phone only, where the contract forms already kept them. */
+const ctCo=()=>{try{return JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{}}catch(e){return {}}};
+const meTel=()=>{const m=myCard().replace(/[\s-]/g,'').match(/1[3-9]\d{9}/);return m?m[0]:''};
+const ctMe=co=>({agn:co.agn||'',agtel:meTel()||co.agtel||'',agid:co.agid||''});
 const KEEPNAME_CATS=['商品房','厂房'];
 const areaLabel=p=>{if(KEEPNAME_CATS.includes(p.cat)&&p.name)return String(p.name);const m=String(p.name||'').match(/^(.*?(?:居委会|村委会|居委|村委|社区))/);return m?m[1]:(p.village||town(p)||'')};
 function mimgPanel(c){
@@ -4652,8 +4680,12 @@ function settingsHTML(){
   <div class="sec"><b>村居标签</b><p class="note">用于集体、划拨物业的买家资格匹配。每行一个村居，由你自己维护。房源的“所属村居”和客户的“户籍村居”只能从这里选，不会从物业地址自动套用。</p>
     <textarea id="vs" rows="5" placeholder="每行一个，如：&#10;龙升村&#10;大晚村">${esc(S.cfg.vs.join('\n'))}</textarea>
     <div><button class="btn" data-act="vs-save">保存村居标签</button></div></div>
-  <div class="sec"><b>我的名片</b>
+  <div class="sec"><b>我的名片</b><p class="note">填一次，房源图片、文案结尾和合同都从这里取。</p>
     <label class="fld" for="me_card"><span>称呼和电话（印在发给客户的房源图片底部）</span><input id="me_card" type="text" placeholder="如 何生 138 0000 1111" value="${esc(myCard())}"></label>
+    <label class="fld" for="me_sig"><span>文案结尾的一句话介绍（可不填，不能写电话和微信）</span><input id="me_sig" type="text" maxlength="40" placeholder="如：阿明，在勒流做单家8年，只讲实话" value="${esc(S.cfg.sig||'')}"></label>
+    <label class="fld" for="me_name"><span>合同上的全名（佣金确认书、三方合同）</span><input id="me_name" type="text" maxlength="20" autocomplete="off" value="${esc(ctCo().agn||'')}"></label>
+    <label class="fld" for="me_id"><span>身份证号码（只用于合同）</span><input id="me_id" type="text" maxlength="18" autocomplete="off" value="${esc(ctCo().agid||'')}"></label>
+    <p class="note">电话合同里也用这里的。全名和身份证号码只存在这台手机，不会同步，也不会出现在文案和图片里。</p>
     <div><button class="btn" data-act="me-save">保存</button></div></div>
   <div class="sec"><b>跟进常用语</b><p class="note">每行一句，写跟进时点一下就能记录。最多 12 句。</p>
     <label class="fld" for="ph_p"><span>房源（联系业主）</span><textarea id="ph_p" rows="4">${esc(S.cfg.pp.join('\n'))}</textarea></label>
@@ -5240,8 +5272,7 @@ function ctPrefill(k,sid){
       const dist=String(o.district||'').replace(/^佛山市/,''),t=dist.replace(/^顺德区?/,''),nm=String(o.name||'');
       const loc=(t&&nm.startsWith(t)?dist.slice(0,dist.length-t.length):dist)+nm+(o.addr||'');if(loc)v.loc=loc;
     }else if(o&&o.kind==='d'){const t=String(o.town||'');const loc=(t&&!/^顺德/.test(t)?'顺德区':'')+t+(o.addr||'');if(loc)v.loc=loc}
-    let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{}}catch(e){}
-    ['agn','agtel','agid'].forEach(x=>{if(co[x])v[x]=co[x]});
+    const me=ctMe(ctCo());['agn','agtel','agid'].forEach(x=>{if(me[x])v[x]=me[x]});
     return {v,o:op,src:''};
   }
   if(k==='m2')op.dep='one';
@@ -5280,7 +5311,7 @@ function ctPrefill(k,sid){
       if(op.mort==='y'){if(o.redeem==='能自行赎契')op.redeem='date';else if(o.redeem==='需买家资金或担保赎契')op.redeem='loan'}
     }
   }
-  if(k==='m3'){let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{co:localStorage.getItem('hs_ct_co')||''}}catch(e){}['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{if(co[x])v[x]=co[x]});op.party=co.party==='co'?'co':'ind'}
+  if(k==='m3'){let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{co:localStorage.getItem('hs_ct_co')||''}}catch(e){}const me=ctMe(co);['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{const y=x in me?me[x]:co[x];if(y)v[x]=y});op.party=co.party==='co'?'co':'ind'}
   Object.keys(op).forEach(x=>{if(op[x]===undefined)delete op[x]});
   return {v,o:op,src};
 }
@@ -5302,7 +5333,7 @@ function ctSave(){
     const ks=Object.keys(all).sort((a,b)=>(all[b]._t||0)-(all[a]._t||0)).slice(0,40),o={};ks.forEach(x=>{o[x]=all[x]});
     localStorage.setItem('hs_ct',JSON.stringify(o));
     if(S.ct.k==='cf'){let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{}}catch(e){}let ch=0;['agn','agtel','agid'].forEach(x=>{const y=ctClean(S.ct.v[x]);if(y&&co[x]!==y){co[x]=y;ch=1}});if(ch)localStorage.setItem('hs_ct_co2',JSON.stringify(co))}
-    if(S.ct.k==='m3'){const co={};['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{const y=ctClean(S.ct.v[x]);if(y)co[x]=y});const pt=(S.ct.o||{}).party;if(pt)co.party=pt;if(Object.keys(co).length)localStorage.setItem('hs_ct_co2',JSON.stringify(co))}
+    if(S.ct.k==='m3'){const old=ctCo(),co={};['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{const y=ctClean(S.ct.v[x]);if(y)co[x]=y;else if(/^ag(n|tel|id)$/.test(x)&&old[x])co[x]=old[x]});const pt=(S.ct.o||{}).party;if(pt)co.party=pt;if(Object.keys(co).length)localStorage.setItem('hs_ct_co2',JSON.stringify(co))}
   }catch(e){}
 }
 function ctSet(k,src){const l=ctLoad(k,src);S.ct={k,k0:S.ct&&S.ct.k0||'',v:l.v,o:l.o,auto:l.auto,src:l.src}}
@@ -5557,7 +5588,7 @@ function localDaiPromo(topic,d){
     out.push('转给家里正要办这事的人。');
     out.push([...new Set(['#顺德'+short(k),'#顺德房产证','#不动产登记','#顺德房产代办','#顺德二手房'])].join(' '));
   }else{
-    const k=daiTopicKey(topic),f=daiTopicParts(k),tw=townsTxt().split('、')[0];
+    const k=daiTopicKey(topic),f=daiTopicParts(k);
     out.push('【'+topic+'】');
     const cq=daiConseqTopic(topic)&&DAI_CONSEQ[k];
     out.push(cq?'先说清楚：'+cq+'。':k==='河涌危房'?'家在河涌边，房子旧了想翻建却报不了建，先看是不是在河涌管理范围内。':k==='危房重建'?'自家老屋鉴定成危房，想原地拆了重建，现在都要先批后建。':k==='整栋重建'?'楼老了、鉴定成危房，现在多了一条路：业主自己出资，在原地拆了重建。':k==='过户手续'?'相识多年的朋友、邻居之间转让房子，人情归人情，手续一样要走齐。':pick(['这事一家人一辈子可能就办一次，第一次办，很容易来回跑。','很多街坊第一次办，跑了几趟材料还不齐。']));
@@ -5784,7 +5815,7 @@ ${DAI_RED}
 ${f.length?'\n事实：\n'+f.map(x=>'- '+x).join('\n'):''}`;
 }
 function localDaiReply(q){
-  const k=daiQKind(q),sig=mySig(),tw=townsTxt().split('、')[0],out=['有人问：“'+q+'”'];
+  const k=daiQKind(q),sig=mySig(),out=['有人问：“'+q+'”'];
   if(!k){out.push('这个要看你家具体情况。')}
   else{
     const st=DAI_STUCK[k]||[],h=daiHelp(k),rec=daiRecord(k);
@@ -5882,7 +5913,7 @@ function render(){
 }
 
 /* ---------- actions ---------- */
-function openForm(kind,id){S.formTags=id?tagsOf(S.items.get(id)).slice():[];S.formTags0=JSON.stringify(S.formTags);S.sheet={type:'form',kind,id:id||null};S.confirmDel=null;renderSheet()}
+function openForm(kind,id){const it=id&&S.items.get(id);S.formPre={_id:id||null};S.formTags=it?tagsOf(it).slice():[];if(it&&kind==='p'){const x={...it,tags:S.formTags.slice()};deriveTags(x);deriveCert(x);S.formTags=tfMove(tagsOf(x),pState(x),k=>has(x[k]),(k,v)=>{S.formPre[k]=v})}S.formTags0=JSON.stringify(S.formTags);S.sheet={type:'form',kind,id:id||null};S.confirmDel=null;renderSheet()}
 function readForm(){
   const sh=S.sheet,isP=sh.kind==='p',fields=isP?PF:CF;
   const o=sh.id?{...S.items.get(sh.id)}:{kind:sh.kind,id:(isP?'p':'c')+rid(),logs:[],next:'',created:Date.now()};
@@ -6182,7 +6213,7 @@ function tplHTML(o){
 async function autoFromNote(id,added,onlyEmpty){
   added=String(added||'').replace(/^[；;，,\s]+/,'').trim();
   let p=S.items.get(id);if(!p||p.kind!=='p'||added.length<2)return;
-  const defs=PF,done=[];
+  const done=[];
   let o={...p};
   noteFindings({...p,note:added}).forEach(f=>{
     if(f.type==='tag'){o.tags=normTags(tagsOf(o).concat([f.tag]));done.push('标签 '+f.tag)}
@@ -6545,7 +6576,12 @@ document.addEventListener('click',e=>{
     else if(a==='mimg')runMatchImg(id);
     else if(a==='mimg-save'){const M=S.mimg,c=M&&S.items.get(M.id);if(M&&M.url)saveJpeg(M.url,(c?c.name:'客户')+'_房源_'+stamp()+'.jpg')}
     else if(a==='yue'){S.cfg.yue=!S.cfg.yue;saveCfg();renderSheet(true);toast(S.cfg.yue?'视频口播改用粤语':'视频口播改用普通话')}
-    else if(a==='me-save'){const v=($('#me_card')||{}).value||'';S.cfg.me=v.trim().slice(0,40);saveCfg();renderSheet(true);toast('已保存')}
+    else if(a==='me-save'){
+      const g=k=>String(($('#'+k)||{}).value||'').trim(),sig0=g('me_sig').replace(/\s{2,}/g,' ');
+      S.cfg.me=g('me_card').slice(0,40);S.cfg.sig=stripContact(sig0).replace(/\s{2,}/g,' ').trim().slice(0,40);saveCfg();
+      try{const co=ctCo(),n=g('me_name').slice(0,20),id=g('me_id').replace(/\s/g,'').slice(0,18);if(n)co.agn=n;else delete co.agn;if(id)co.agid=id;else delete co.agid;localStorage.setItem('hs_ct_co2',JSON.stringify(co))}catch(e){}
+      renderSheet(true);toast(S.cfg.sig!==sig0.slice(0,40)?'已保存，一句话介绍里的联系方式已去掉':'已保存');
+    }
     else if(a==='elig-copy')copyOut(ELIG_GUIDE,'已复制资格查询指引，可以粘贴到微信');
     else if(a==='mchip'){
       el.classList.toggle('on');
@@ -6766,10 +6802,6 @@ document.addEventListener('click',e=>{
       const dr=!!dpid;
       toast(po?'已保存，并记为一轮议价：'+(po.who==='c'?'客户出 ':'业主回 ')+po.amt:dr?'已保存，这套不再出现在在谈的单和匹配里':'已保存');
     }
-    else if(a==='copy'){
-      const txt=copyText(S.items.get(id));
-      (async()=>{try{await navigator.clipboard.writeText(txt);toast('文案已复制')}catch(err){toast('复制失败，请展开“房源文案”长按复制');const d=document.querySelector('#sheet details');if(d)d.open=true}})();
-    }
     else if(a==='del'){
       if(S.confirmDel===id){trash(id);S.sheet=null;S.confirmDel=null;S.nav=(S.nav||[]).filter(x=>x.id!==id);const b=S.nav.pop(),x=b&&S.items.get(b.id);if(x&&!x.deleted){S.dtab[x.kind]=b.tab;S.resetTop=true;S.sheet={type:'detail',id:b.id}}render();renderSheet(true);toast('已移到回收站，'+KEEP_DAYS+' 天内可在设置里恢复')}
       else{S.confirmDel=id;el.textContent='再点一次，移到回收站';el.style.color='var(--bad)';el.style.fontWeight='600'}
@@ -6826,7 +6858,6 @@ document.addEventListener('change',e=>{
     r.onload=()=>{const el=$('#bt');if(el){el.value=(el.value?el.value+'\n':'')+String(r.result||'');if(S.batch)S.batch.text=el.value}};
     r.readAsText(t.files[0]);t.value='';return;
   }
-  if(t.id==='sig'){const v=stripContact(t.value).replace(/\s{2,}/g,' ').trim().slice(0,40);if(v!==t.value.trim())t.value=v;if(v!==(S.cfg.sig||'')){S.cfg.sig=v;saveCfg();toast(v?'已保存，之后生成的文案结尾会带上':'已去掉文案结尾的介绍')}return}
   if(t.id==='fforc'){S.forC=t.value||null;S.fcOpen=false;S.fopen=false;render();return}
   if(t.id&&t.id.slice(0,3)==='fc_'){fcSet(t.id.slice(3),t.value);return}
   if(t.id==='fsort'||t.id==='flim'||t.id==='fvil'){S.flt[FIDS[t.id]]=t.value;$('#chips').innerHTML=chipsHTML();renderList();saveFlt();return}
