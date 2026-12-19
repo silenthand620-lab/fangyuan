@@ -1602,11 +1602,98 @@ function careBlock(p){
   return `<div class="sec"><b>交楼后问候</b><p class="note">${due?'交楼满一个月了。':mdTxt(p.care)+' 会出现在待办。'}只是问候，不推销。</p><div class="acts mact"><button class="qb" data-act="care-copy" data-id="${esc(p.id)}" data-v="b">复制给${r?'租客':'买家'}</button><button class="qb" data-act="care-copy" data-id="${esc(p.id)}" data-v="o">复制给业主</button></div><div class="acts mact"><button class="qb pri" data-act="care-done" data-id="${esc(p.id)}">已问候</button><button class="qb" data-act="care-off" data-id="${esc(p.id)}">不用提醒</button></div></div>`;
 }
 /* ---------- after signing: the steps to handover, with a date for each and a message for both sides ---------- */
+/* A sale's steps follow how it is paid (user, 2026-12-19): the buyer's mortgage (面签, then 批贷), how the owner's own loan is cleared,
+   and whether the money goes through a supervised account (资金监管, which the two sides may also agree to drop).
+   按揭面签 can run side by side with the owner's 赎证 application or the old bank's consent to 转按: those count as in hand together.
+   The same steps run on a 过户手续 / 亲属买卖 job, and a step both have is ticked on both from either side. */
+const DEBTS=[['none','没有'],['self','业主自己还清'],['dp','首期协助还贷'],['same','同行转按'],['cross','跨行转按']];
+const FL_PAR=['按揭面签','业主申请赎证','原贷款银行同意转按'];
+const FL_SHARED=['网签','按揭面签','业主申请赎证','原贷款银行同意转按','批贷','还清业主贷款、注销抵押','预约过户时间','缴税和过户','银行放款','监管资金划给业主'];
+const FL_NEW=['按揭面签','批贷','业主申请赎证','原贷款银行同意转按','还清业主贷款、注销抵押'];
+const FL_AFTER=['缴税和过户','领证','银行放款','监管资金划给业主','交楼'];
+const FL_BUY=['按揭面签','批贷','银行放款'],FL_SELL=['业主申请赎证','原贷款银行同意转按','还清业主贷款、注销抵押'];
+const hasDebt=p=>!!p&&(p.loan==='有按揭未还清'||p.loan==='有抵押');
+const debtDefault=p=>!hasDebt(p)?'none':p.redeem==='需买家资金或担保赎契'?'dp':'self';
+const flDebt=fl=>!fl.loan&&(fl.debt==='same'||fl.debt==='cross')?'self':(DEBTS.some(x=>x[0]===fl.debt)?fl.debt:'none');
+function flowMid(fl){
+  const L=!!fl.loan,dt=flDebt(fl),out=[];
+  if(L)out.push('按揭面签');
+  if(dt==='self'||dt==='dp')out.push('业主申请赎证');
+  if(dt==='cross')out.push('原贷款银行同意转按');
+  if(L)out.push('批贷');
+  if(dt==='self'||dt==='dp')out.push('还清业主贷款、注销抵押');
+  return out;
+}
+const pFlow=p=>{const g=p.prog||{};return {loan:!noLoan(p)&&!!g.loan,debt:g.debt||debtDefault(p),jg:!!g.jg}};
 function progSteps(p){
   if(isRent(p))return ['签约','交租金和按金','交楼'];
-  const loan=!noLoan(p)&&!!(p.prog&&p.prog.loan);
-  return ['签约','网签','贷款审批','预约过户时间','缴税和过户','银行放款','交楼'].filter(k=>loan||(k!=='贷款审批'&&k!=='银行放款'));
+  const fl=pFlow(p);
+  return ['签约','网签'].concat(flowMid(fl),['预约过户时间','缴税和过户'],fl.loan?['银行放款']:[],fl.jg?['监管资金划给业主']:[],['交楼']);
 }
+/* Records from before 2026-12-19: 贷款审批 is read as 批贷 (面签 counted done with it); a new step left unticked before a transfer-stage step
+   (缴税和过户 or later) that is already done counts as done that day, so finished deals do not grow open steps. Booking the transfer
+   time alone implies nothing: it can be booked while the owner's loan is still being cleared. A closed job counts all its steps done. */
+function stFlow(s,steps,closed){
+  let o=s||{};
+  if(o['贷款审批']&&!o['批贷'])o={...o,'批贷':o['贷款审批']};
+  const dn=k=>o[k]&&o[k].done,add={};
+  if(dn('批贷')&&!dn('按揭面签')&&steps.includes('按揭面签'))add['按揭面签']={...(o['按揭面签']||{}),done:o['批贷'].done};
+  const late=steps.filter(k=>FL_AFTER.includes(k)&&dn(k)).map(k=>o[k].done).sort()[0]||'';
+  const last=steps.map(k=>dn(k)||'').sort().pop()||'';
+  steps.forEach(k=>{if(dn(k)||add[k])return;
+    if(closed&&last)add[k]={...(o[k]||{}),done:last};
+    else if(late&&FL_NEW.includes(k))add[k]={...(o[k]||{}),done:late};
+  });
+  return Object.keys(add).length?{...o,...add}:o;
+}
+/* The step in hand, and with it any step of the same side-by-side group not yet done. */
+function flCur(steps,st){
+  const i=steps.findIndex(k=>!(st[k]&&st[k].done));if(i<0)return [];
+  const k=steps[i];
+  return FL_PAR.includes(k)?steps.filter(j=>FL_PAR.includes(j)&&!(st[j]&&st[j].done)):[k];
+}
+const flPlanX=(ks,st)=>ks.map(k=>st[k]||{}).filter(x=>x.plan).sort((a,b)=>a.plan<b.plan?-1:1)[0]||{};
+/* Money on a sale, in 万: price, deposit and loan are filled once; the 首期 is what is left. */
+const flNum=v=>{const n=Number(v);return v!==''&&v!=null&&n>0?n:0};
+const wanT=n=>(Math.round(n*100)/100)+' 万';
+function flMoney(fl,m,owe){
+  const price=flNum(m.price),dep=flNum(m.dep),loan=fl.loan?flNum(m.loan):0;
+  return {price,dep,loan,first:price?Math.round((price-dep-loan)*100)/100:0,owe:flNum(owe)};
+}
+/* What a step carries; pub leaves out the owner's own loan balance, for the message both sides get. */
+function flNote(k,fl,mo,pub){
+  const dt=flDebt(fl),L=!!fl.loan,fw=L?'首期':'房款',tr=dt==='same'||dt==='cross';
+  if(k==='签约')return mo.dep?'定金 '+wanT(mo.dep):'';
+  if(k==='业主申请赎证'||k==='原贷款银行同意转按')return L?'可以和按揭面签同时办':'';
+  if(k==='批贷')return mo.loan?'贷款 '+wanT(mo.loan):'';
+  if(k==='还清业主贷款、注销抵押')return dt==='dp'?(mo.first>0?'用'+fw+' '+wanT(mo.first)+'还':'用买方'+fw+'还')+(!pub&&mo.owe?'（业主还欠 '+wanT(mo.owe)+'）':''):pub?'':'业主自己还'+(mo.owe?'（还欠 '+wanT(mo.owe)+'）':'');
+  if(k==='缴税和过户'){const a=[];if(tr)a.push(dt==='same'?'同行转按，带着原贷款过户':'跨行转按，带着原贷款过户');if(dt!=='dp'&&mo.first>0)a.push(fl.jg?fw+' '+wanT(mo.first)+'存入监管账户':'当天付'+fw+' '+wanT(mo.first));return a.join('；')}
+  if(k==='银行放款'){if(tr)return (mo.loan?'放款 '+wanT(mo.loan)+'：':'')+'先还业主原贷款'+(!pub&&mo.owe?' '+wanT(mo.owe):'')+'，剩下'+(!pub&&mo.owe&&mo.loan>mo.owe?' '+wanT(mo.loan-mo.owe)+' ':'的')+'给业主';return mo.loan?'放款 '+wanT(mo.loan):''}
+  if(k==='监管资金划给业主')return '过户登记后从监管账户划给业主';
+  return '';
+}
+function flWarn(fl,mo){
+  const w=[],fw=fl.loan?'首期':'房款';
+  if(mo.price&&mo.dep+mo.loan>mo.price)w.push('定金加贷款比成交价还多，核对一下');
+  if(flDebt(fl)==='dp'&&mo.owe&&mo.first>0&&mo.first<mo.owe)w.push(fw+' '+wanT(mo.first)+' 不够还业主的 '+wanT(mo.owe)+'，差 '+wanT(mo.owe-mo.first)+' 要另外安排');
+  return w;
+}
+function flNextMoney(steps,st,fl,mo){
+  for(const k of steps){
+    if(k==='签约'||k==='批贷'||(st[k]&&st[k].done))continue;
+    const n=flNote(k,fl,mo,true);
+    if(/\d 万/.test(n)){const x=st[k]||{};return '下一笔：'+k+(x.plan?'（预计'+planTxt(x)+'）':'')+'，'+n}
+  }
+  return '';
+}
+/* The listing's money: typed in the progress block, else read from the 签约 note the contract leaves or the last offer. */
+function pMoney(p){
+  const m={...((p.prog&&p.prog.m)||{})},sg=String(((p.prog&&p.prog.s||{})['签约']||{}).note||'');
+  if(!flNum(m.price)){const x=sg.match(/合同价\s*([\d.]+)\s*万/);if(x)m.price=Number(x[1]);else{const lo=ctLastOffer(p);if(lo&&lo.x&&flNum(lo.x.amt))m.price=lo.x.amt}}
+  if(!flNum(m.dep)){const x=sg.match(/定金\s*([\d.]+)\s*万/);if(x)m.dep=Number(x[1])}
+  return m;
+}
+const pMo=p=>flMoney(pFlow(p),pMoney(p),p.loanAmt);
 /* 缴税 and 过户 are done on the same day at the 登记中心, after booking a time (user, 2026-12-17): one step '缴税和过户', with '预约过户时间' before it.
    Records saved with the old separate steps are read as the new ones: the transfer's date carries over, and booking counts as done once either was done. */
 function stMerge(s,tk,fk,mk){
@@ -1616,40 +1703,48 @@ function stMerge(s,tk,fk,mk){
   if(!o['预约过户时间']&&(t.done||f.done))o['预约过户时间']={done:t.done||f.done};
   return o;
 }
-const progOf=p=>{const s=(p.prog&&p.prog.s)||{};return isRent(p)?s:stMerge(s,'缴税','过户','缴税和过户')};
+const progOf=p=>{const s=(p.prog&&p.prog.s)||{};return isRent(p)?s:stFlow(stMerge(s,'缴税','过户','缴税和过户'),progSteps(p),false)};
 const inProg=p=>p&&p.kind==='p'&&p.status==='已成交'&&!!p.prog&&progSteps(p).some(k=>!progOf(p)[k]||!progOf(p)[k].done);
 const progNext=p=>progSteps(p).find(k=>!progOf(p)[k]||!progOf(p)[k].done);
+const progCur=p=>flCur(progSteps(p),progOf(p));
+const progPlan=p=>flPlanX(progCur(p),progOf(p)).plan||'';
 const mdTxt=d=>d?Number(d.slice(5,7))+'月'+Number(d.slice(8,10))+'日':'';
 function progBlock(p){
   if(p.status!=='已成交')return '';
   if(!p.prog)return `<div class="sec"><b>交易进度</b><div class="acts mact"><button class="qb" data-act="prog-start" data-id="${esc(p.id)}">开始跟进签约后的进度</button></div>${p2daiBtn(p)}</div>`;
-  const st=progOf(p),nx=progNext(p);
-  const rows=progSteps(p).map(k=>{const x=st[k]||{};
-    return `<div class="row stp${x.done?' done':k===nx?' cur':''}"${!x.done&&k===nx?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}${x.note?' · '+esc(x.note):''}</span>`:`${x.note?`<span class="m">${esc(x.note)}</span>`:''}${planInputs(k,x,'data-prog',p.id)}`}</span>${x.done?`<button class="chip" data-act="prog-undo" data-k="${esc(k)}" data-id="${esc(p.id)}">撤销</button>`:`<button class="chip" data-act="prog-done" data-k="${esc(k)}" data-id="${esc(p.id)}">完成</button>`}</div>`}).join('');
-  return `<div class="sec"><b>交易进度${nx?'':' · 全部完成'}</b>${isRent(p)||noLoan(p)?'':`<div class="qd"><button class="chip${p.prog.loan?' on':''}" data-act="prog-loan" data-id="${esc(p.id)}">买家按揭</button></div>`}${rows}<div class="acts"><button class="btn pri" data-act="prog-copy" data-id="${esc(p.id)}">复制进度消息，发给买卖双方</button></div>${isRent(p)?'':loanDocBtns(p.id,['b','o'],!noLoan(p)&&p.prog.loan,true)}${p2daiBtn(p)}</div>`;
+  const st=progOf(p),nx=progNext(p),cur=progCur(p),sale=!isRent(p),fl=sale?pFlow(p):null,mo=sale?pMo(p):null;
+  const rows=progSteps(p).map(k=>{const x=st[k]||{},on=!x.done&&cur.includes(k);
+    const n=[sale&&!(k==='签约'&&x.note)?flNote(k,fl,mo,false):'',x.note].filter(Boolean).join(' · ');
+    return `<div class="row stp${x.done?' done':on?' cur':''}"${on?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}${n?' · '+esc(n):''}</span>`:`${n?`<span class="m">${esc(n)}</span>`:''}${planInputs(k,x,'data-prog',p.id)}`}</span>${x.done?`<button class="chip" data-act="prog-undo" data-k="${esc(k)}" data-id="${esc(p.id)}">撤销</button>`:`<button class="chip" data-act="prog-done" data-k="${esc(k)}" data-id="${esc(p.id)}">完成</button>`}</div>`}).join('');
+  const m=sale?pMoney(p):{},num=(k,lab)=>`<label class="fld"><span>${lab}</span><input type="number" inputmode="decimal" step="any" data-pm="${k}" data-id="${esc(p.id)}" value="${esc(flNum(m[k])?m[k]:'')}"></label>`;
+  const setup=!sale?'':`<div class="qd">${noLoan(p)?'':`<button class="chip${fl.loan?' on':''}" data-act="prog-loan" data-id="${esc(p.id)}">买家按揭</button>`}<button class="chip${fl.jg?' on':''}" data-act="prog-jg" data-id="${esc(p.id)}">资金监管</button></div>
+    <div class="qd"><span class="note">业主贷款</span>${DEBTS.filter(([k])=>fl.loan||(k!=='same'&&k!=='cross')).map(([k,l])=>`<button class="chip${flDebt(fl)===k?' on':''}" data-act="prog-debt" data-v="${k}" data-id="${esc(p.id)}">${l}</button>`).join('')}</div>
+    <div class="fgrid" style="grid-template-columns:repeat(${fl.loan?3:2},minmax(0,1fr))">${num('price','成交价 万')}${num('dep','定金 万')}${fl.loan?num('loan','贷款 万'):''}</div>
+    ${mo.price?`<p class="note" style="margin:0">${esc((fl.loan?'首期':'房款')+' '+wanT(mo.first)+(fl.loan?'（成交价减定金减贷款）':'（成交价减定金）'))}</p>`:''}${flWarn(fl,mo).map(w=>`<p class="note" style="margin:0;color:var(--warn)">${esc(w)}</p>`).join('')}`;
+  return `<div class="sec"><b>交易进度${nx?'':' · 全部完成'}</b>${nx?setup:''}${rows}<div class="acts"><button class="btn pri" data-act="prog-copy" data-id="${esc(p.id)}">复制进度消息，发给买卖双方</button></div>${isRent(p)?'':loanDocBtns(p.id,['b','o'],!noLoan(p)&&p.prog.loan,true)}${p2daiBtn(p)}</div>`;
 }
 function progText(p){
-  const st=progOf(p),nx=progNext(p);
-  const lines=progSteps(p).map(k=>{const x=st[k]||{};return x.done?`✓ ${k}（${mdTxt(x.done)}完成）`:k===nx?`→ ${k}${x.plan?'（预计'+planTxt(x)+'）':'（正在安排）'}`:`○ ${k}`});
-  return [`【交易进度】${p.name}`].concat(lines,[nx?`目前在办：${nx}。有任何问题随时找我。`:'所有手续已经办完，恭喜！后面有任何问题随时找我。']).join('\n');
+  const st=progOf(p),cur=progCur(p),sale=!isRent(p),fl=sale?pFlow(p):null,mo=sale?pMo(p):null,steps=progSteps(p);
+  const lines=steps.map(k=>{const x=st[k]||{},n=sale?flNote(k,fl,mo,true):'';return x.done?`✓ ${k}（${mdTxt(x.done)}完成）${n?' '+n:''}`:cur.includes(k)?`→ ${k}${x.plan?'（预计'+planTxt(x)+'）':'（正在安排）'}${n?' '+n:''}`:`○ ${k}${n?' '+n:''}`});
+  const money=sale?flNextMoney(steps,st,fl,mo):'';
+  return [`【交易进度】${p.name}`].concat(lines,money?[money]:[],[cur.length?`目前在办：${cur.join('、')}${cur.length>1?'（同时在办）':''}。有任何问题随时找我。`:'所有手续已经办完，恭喜！后面有任何问题随时找我。']).join('\n');
 }
 function progSave(p,s2,extra){
   const o={...p,prog:{...(p.prog||{}),...(extra||{}),s:s2||progOf(p)}};
-  const nx=progNext(o),pl=nx&&o.prog.s[nx]&&o.prog.s[nx].plan;
-  o.next=pl||'';
+  o.next=progPlan(o);
   put(o);renderSheet(true);render();return o;
 }
 /* ---------- a sold listing's transfer handled as a 代办 job (user, 2026-12-17) ----------
    One button on the sold listing opens a 代办 form already filled from the listing; the job keeps the listing's id (pid).
-   The steps both pages share (网签, 缴税, 过户) tick on both when ticked on either, so nothing is marked twice. */
-const P2D={'网签':'网签','预约过户时间':'预约过户时间','缴税和过户':'缴税和过户'},D2P=P2D;
+   The steps both pages have (FL_SHARED) tick on both when ticked on either, so nothing is marked twice. */
 const daiOfP=p=>p&&dais().filter(d=>d.pid===p.id&&d.status!=='取消').sort(byUpdated)[0]||null;
 function p2daiPre(p){
   const bc=(p.buyer&&S.items.get(p.buyer))||(ctLastOffer(p)||{}).c,pay=p.prog&&p.prog.loan||bc&&/按揭/.test(bc.pay||'')?'按揭':bc&&bc.pay==='全款'?'全款':'';
   const b=ctCfParty(p,'b'),sg=(progOf(p)['签约']||{}).note||'',m=String(sg).match(/合同价\s*([\d.]+)\s*万/),lo=!m&&ctLastOffer(p);
   const mort=p.loan==='有按揭未还清'||p.loan==='有抵押';
   /* No buyer of the agent's own on record: most likely another agent brought the buyer, so the job covers the seller's side. */
-  return {type:'过户手续',side:b?'':'o',pay,town:town(p),addr:[p.name,p.addr].filter(Boolean).join(' '),from:p.owner||'',fromPhone:p.ownerPhone||'',to:b?b.n:'',toPhone:b?b.t:'',price:m?Number(m[1]):lo?lo.x.amt:'',note:mort?'业主房子还有抵押'+(has(p.bank)?'（'+p.bank+'）':'')+'，过户前要处理，可以考虑带押过户':'',pid:p.id};
+  const fl=pFlow(p),mm=pMoney(p);
+  return {type:'过户手续',side:b?'':'o',pay,debt:fl.debt,jg:fl.jg,dep:flNum(mm.dep)||'',lamt:fl.loan&&flNum(mm.loan)||'',town:town(p),addr:[p.name,p.addr].filter(Boolean).join(' '),from:p.owner||'',fromPhone:p.ownerPhone||'',to:b?b.n:'',toPhone:b?b.t:'',price:m?Number(m[1]):flNum(mm.price)?mm.price:lo?lo.x.amt:'',note:mort?'业主房子还有抵押'+(has(p.bank)?'（'+p.bank+'）':'')+(fl.debt==='none'?'，过户前要处理，可以考虑带押过户':''):'',pid:p.id};
 }
 function p2daiBtn(p){
   if(!ON('dai')||isRent(p)||S.viewer)return '';
@@ -1683,11 +1778,23 @@ function daiPaySync(d,pay){
   if(!d||!daiPayOK(d.type)||daiPay(d)===pay)return;
   put({...d,pay,mats:daiMatsMerge(d.mats,matsForP(daiMatsFor(d.type,d.sub||'',!!d.dispute,daiSide(d),pay),daiP(d))),logs:[{ts:Date.now(),t:'买方付款方式：'+pay+'（房源交易进度同步）'}].concat(d.logs||[])});
 }
+function daiFlowSync(d,p){
+  if(!d||!p||!daiPayOK(d.type))return;
+  const fl=pFlow(p),m=pMoney(p),pay=fl.loan?'按揭':'全款';
+  if(daiPay(d)!==pay)daiPaySync(d,pay);
+  const d2=S.items.get(d.id)||d,up={};
+  if((d2.debt||'none')!==fl.debt)up.debt=fl.debt;
+  if(!!d2.jg!==fl.jg)up.jg=fl.jg;
+  if(flNum(m.price)&&flNum(d2.price)!==flNum(m.price))up.price=flNum(m.price);
+  if(flNum(m.dep)&&flNum(d2.dep)!==flNum(m.dep))up.dep=flNum(m.dep);
+  if(fl.loan&&flNum(m.loan)&&flNum(d2.lamt)!==flNum(m.loan))up.lamt=flNum(m.loan);
+  if(Object.keys(up).length)put({...d2,...up,logs:[{ts:Date.now(),t:'付款和业主贷款安排（房源交易进度同步）'}].concat(d2.logs||[])});
+}
 function progSet(p,k,want,why){
   const s2={...progOf(p)};if(!!(s2[k]||{}).done===!!want)return;
   s2[k]={...(s2[k]||{}),done:want};
   const o={...p,prog:{...(p.prog||{}),s:s2},logs:[{ts:Date.now(),t:'交易进度：'+(want?k+' 完成':'撤销 '+k)+why}].concat(p.logs||[])};
-  const nx=progNext(o),pl=nx&&o.prog.s[nx]&&o.prog.s[nx].plan;o.next=pl||'';put(o);
+  o.next=progPlan(o);put(o);
 }
 function daiSet(d,k,want,why){
   const st={...daiSt(d)};if(!!(st[k]||{}).done===!!want)return;
@@ -1834,7 +1941,7 @@ function todoHTML(){
   const ex=(o,lab)=>lab+(also.get(o.id)||[]).map(x=>`<small class="also">${esc(x)}</small>`).join('');
   if(!prog.length&&!dd.length&&!care.length&&!ofb.length&&!deals.length&&!ap.length&&!due.length&&!soon.length&&!exp.length&&!stale.length&&!nm.length)return `<div class="empty"><div>没有待办。写跟进时选一个“下次跟进”日期，到期会出现在这里；超过 30 天没跟进的房源和客户也会自动列出。</div></div>`;
   let h='';
-  if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const nx=progNext(p),x=progOf(p)[nx]||{};return row(p,x.plan?planLabel(x):`<span class="due">${esc(nx)}</span>`,true)}).join('')}`;
+  if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const cur=progCur(p),st=progOf(p),x=flPlanX(cur,st),gh=st['缴税和过户']||{},n=!isRent(p)&&cur.includes('缴税和过户')&&gh.plan&&diffDays(gh.plan)<=3?flNote('缴税和过户',pFlow(p),pMo(p),true).match(/(?:当天付|)(首期|房款) ([\d.]+ 万)/):null;return row(p,(x.plan?planLabel(x):`<span class="due">${esc(cur.join('、'))}</span>`)+(n?`<small class="also">买方准备${esc(n[1]+' '+n[2])}</small>`:''),true)}).join('')}`;
   if(dd.length)h+=`<h2>代办业务</h2>${dd.map(d=>{if(!daiOpen(d))return daiRow(d,'<span class="due">待收款</span>');return daiRow(d,planLabel(daiPlanX(d)))}).join('')}`;
   if(deals.length)h+=`<h2>在谈的单</h2>${deals.map(dealRow).join('')}`;
   if(ap.length)h+=`<h2>带看安排</h2>${apptGroups(ap).map(apptGroupRow).join('')}`;
@@ -4902,14 +5009,20 @@ function daiEta(d){
   return '按开单日估算，大约 '+m(sp[0])+' 到 '+m(sp[1])+' 办完'+(gone>=1?'，已开单 '+gone+' 个月':'');
 }
 const dais=()=>all().filter(o=>o.kind==='d'&&!o.deleted);
-const daiSteps=d=>daiWJ(d)?DAI_WJ_STEPS:daiRBTown(d)?DAI_RB_TOWN_STEPS:daiRBRiver(d)?DAI_RB_RIVER_STEPS:DAI_STEPS[d.type]||DAI_STEPS['过户手续'];
+/* A sale job (过户手续, 亲属买卖) runs the same steps as a sold listing, from its own payment method, owner's loan and supervision. */
+const dFlow=d=>({loan:daiPay(d)==='按揭',debt:d.debt||'none',jg:!!d.jg});
+const dMo=d=>{const p=daiP(d);return flMoney(dFlow(d),{price:d.price,dep:d.dep,loan:d.lamt},p?p.loanAmt:'')};
+const daiSteps=d=>daiWJ(d)?DAI_WJ_STEPS:daiRBTown(d)?DAI_RB_TOWN_STEPS:daiRBRiver(d)?DAI_RB_RIVER_STEPS:daiPayOK(d.type)?(fl=>['收齐材料','网签'].concat(flowMid(fl),['预约过户时间','缴税和过户','领证'],fl.loan?['银行放款']:[],fl.jg?['监管资金划给业主']:[]))(dFlow(d)):DAI_STEPS[d.type]||DAI_STEPS['过户手续'];
+/* On a job that covers one side only, the other side's steps are shown as theirs. */
+const daiTheirs=(d,k)=>daiSide(d)==='o'&&FL_BUY.includes(k)?'买方在办':daiSide(d)==='b'&&FL_SELL.includes(k)?'卖方在办':'';
 const DAI_COURT=['起诉立案','法院判决或调解','取得判决生效证明'];
 const daiCourt=d=>d.dispute?DAI_COURT:[];
 const daiIsFile=k=>/^递件|和过户$/.test(k);
-const daiSt=d=>{const s=d.st||{};return d.type==='析产'?stMerge(s,'缴税（如需）','递件过户','缴税（如需）和过户'):['过户手续','亲属买卖','赠与'].includes(d.type)?stMerge(s,'缴税','递件过户','缴税和过户'):s};
+const daiSt=d=>{const s=d.st||{};return d.type==='析产'?stMerge(s,'缴税（如需）','递件过户','缴税（如需）和过户'):daiPayOK(d.type)?stFlow(stMerge(s,'缴税','递件过户','缴税和过户'),daiSteps(d),d.status==='已办完'):d.type==='赠与'?stMerge(s,'缴税','递件过户','缴税和过户'):s};
 const daiNext=d=>daiSteps(d).find(k=>!(daiSt(d)[k]&&daiSt(d)[k].done));
 const daiCourtNext=d=>daiCourt(d).find(k=>!(daiSt(d)[k]&&daiSt(d)[k].done));
-const daiNexts=d=>[daiNext(d),daiCourtNext(d)].filter(Boolean);
+const daiCur=d=>flCur(daiSteps(d),daiSt(d));
+const daiNexts=d=>daiCur(d).concat([daiCourtNext(d)]).filter(Boolean);
 const daiSoon=(d,n)=>daiNexts(d).some(k=>{const x=daiSt(d)[k];return !!(x&&x.plan&&diffDays(x.plan)<=n)});
 const daiPlanX=d=>daiNexts(d).map(k=>daiSt(d)[k]||{}).filter(x=>x.plan).sort((a,b)=>a.plan<b.plan?-1:1)[0]||{};
 const daiFirstPlan=d=>daiNexts(d).map(k=>(daiSt(d)[k]||{}).plan).filter(Boolean).sort()[0]||'';
@@ -4917,7 +5030,7 @@ const daiOpen=d=>d.status!=='已办完'&&d.status!=='取消';
 const daiWho=d=>(daiSide(d)==='o'?d.from||d.to:d.to||d.from)||'未填姓名';
 const daiOwe=d=>Math.max(0,(Number(d.fee)||0)-(Number(d.paid)||0));
 const daiFeeTxt=d=>!(Number(d.fee)>0)?'':daiOwe(d)>0?'代办费还差 '+daiOwe(d)+' 元':'代办费已收齐';
-function daiNextTxt(d){const ks=daiNexts(d);if(!ks.length)return '手续都办完了';const one=k=>{const x=daiSt(d)[k]||{};return k+(x.plan?' · '+planTxt(x):'')};const m=daiNext(d),c=daiCourtNext(d);return '下一步：'+[m?one(m):'',c?'诉讼 '+one(c):''].filter(Boolean).join('；')}
+function daiNextTxt(d){const ks=daiNexts(d);if(!ks.length)return '手续都办完了';const one=k=>{const x=daiSt(d)[k]||{};return k+(x.plan?' · '+planTxt(x):'')};const c=daiCourtNext(d);return '下一步：'+daiCur(d).map(one).concat(c?['诉讼 '+one(c)]:[]).join('；')}
 const daiDue=()=>dais().filter(d=>daiOpen(d)?daiSoon(d,7):d.status==='已办完'&&daiOwe(d)>0).sort((a,b)=>(daiFirstPlan(a)||'9')<(daiFirstPlan(b)||'9')?-1:1);
 const daiToday=()=>dais().filter(d=>daiOpen(d)&&daiSoon(d,0)).length;
 const daiHay=d=>[daiType(d),d.type,d.addr,d.town,d.from,d.fromPhone,d.to,d.toPhone,d.note].join(' ').toLowerCase();
@@ -4938,7 +5051,7 @@ function daiSel(id,list,cur,lab){return `<label class="fld" for="${id}"><span>${
 function daiFormHTML(){
   const pre=!S.sheet.id&&S.sheet.pre,d=S.sheet.id?S.items.get(S.sheet.id)||{}:pre||{},t=d.type||'过户手续',r=DAI_ROLE[t]||DAI_ROLE['过户手续'],lp=pre&&S.items.get(pre.pid);
   const inp=(id,lab,v,ph,type)=>`<label class="fld" for="${id}"><span>${lab}</span><input id="${id}" ${type==='tel'?'type="tel" inputmode="tel"':type==='num'?'type="number" inputmode="decimal" step="any"':'type="text"'} value="${esc(v==null?'':v)}" placeholder="${esc(ph||'')}"></label>`;
-  return `<div class="sh-head"><div><h3>${d.id?'编辑代办单':'新开代办单'}</h3><p>电话、费用只有你自己看得到，不会进同事共享</p></div></div>${lp?`<p class="note" style="margin-top:0">${(g=>g.length?esc(g.join('、'))+'从房源“'+esc(lp.name)+'”带过来了，核对一下':'从房源“'+esc(lp.name)+'”开的单，房源里没记双方姓名和成交价，补上')([(pre.from||pre.to)&&'姓名',(pre.fromPhone||pre.toPhone)&&'电话',pre.addr&&'地址',has(pre.price)&&'成交价'].filter(Boolean))}，填上代办费再保存。${lp.prog?'保存后，网签、预约过户时间、缴税和过户这几步在这里和房源的交易进度里点一边就行，另一边跟着变。':''}</p>`:''}
+  return `<div class="sh-head"><div><h3>${d.id?'编辑代办单':'新开代办单'}</h3><p>电话、费用只有你自己看得到，不会进同事共享</p></div></div>${lp?`<p class="note" style="margin-top:0">${(g=>g.length?esc(g.join('、'))+'从房源“'+esc(lp.name)+'”带过来了，核对一下':'从房源“'+esc(lp.name)+'”开的单，房源里没记双方姓名和成交价，补上')([(pre.from||pre.to)&&'姓名',(pre.fromPhone||pre.toPhone)&&'电话',pre.addr&&'地址',has(pre.price)&&'成交价'].filter(Boolean))}，填上代办费再保存。${lp.prog?'保存后，两边都有的步骤（网签、面签、批贷、还贷、预约过户时间、缴税和过户这些）在这里和房源的交易进度里点一边就行，另一边跟着变。':''}</p>`:''}
   <div class="fgrid">${daiSel('d_type',DAI_TYPES,t,'代办业务')}${inp('d_town','镇街',d.town,'如 勒流')}</div>
   <div data-dshow="rbsub">${daiSel('d_rbsub',DAI_RB_SUBS,daiRB(d)&&d.sub?d.sub:'农村宅基地房','房屋类型')}<p class="note" style="margin:-4px 0 8px">单家独户自己的房子鉴定为危房、想原址翻建的开这一单。村里宅基地上的选“农村宅基地房”，城镇国有土地上的个人自建房选“城镇自建房”；挨着河涌、在水利管理范围内报不了建的，选“近河涌”。先批后建，没批先拆会被当成违法建设。</p></div>
   <div data-dshow="sub">${daiSel('d_sub',DAI_SUBS,d.sub||'普通换证','换证方式')}<p class="note" style="margin:-4px 0 8px">加建、扩建、改建过的，选“违建合法化后换证”（现时约 9–12 个月），步骤和材料会换成对应的。</p></div>
@@ -4947,7 +5060,7 @@ function daiFormHTML(){
   <div class="fgrid" data-dshow="from">${inp('d_from',(r[0]||'转出方')+'姓名',d.from,'')}${inp('d_fromPhone',(r[0]||'转出方')+'电话',d.fromPhone,'','tel')}</div>
   <div class="fgrid">${inp('d_to',r[1]+'姓名',d.to,'')}${inp('d_toPhone',r[1]+'电话',d.toPhone,'','tel')}</div>
   <div class="fgrid" data-dshow="peer">${inp('d_peer','合作同行',d.peer,'对方经纪人姓名')}${inp('d_peerPhone','同行电话',d.peerPhone,'','tel')}</div>
-  <div class="fgrid"><div data-dshow="rel">${daiSel('d_rel',DAI_REL,d.rel||'','双方亲属关系')}</div><div data-dshow="why">${daiSel('d_why',DAI_WHY,d.why||'','析产原因')}</div><div data-dshow="dispute">${daiSel('d_dispute',['没有','有，需要诉讼'],d.dispute?'有，需要诉讼':'没有','亲属产权纠纷（整体约 1–3 年）')}</div><div data-dshow="price">${inp('d_price','成交价（万）',d.price,'','num')}</div><div data-dshow="pay">${daiSel('d_pay',DAI_PAYS,d.pay==='按揭'||d.pay==='全款'?d.pay:'还没定','买方付款方式')}</div></div>
+  <div class="fgrid"><div data-dshow="rel">${daiSel('d_rel',DAI_REL,d.rel||'','双方亲属关系')}</div><div data-dshow="why">${daiSel('d_why',DAI_WHY,d.why||'','析产原因')}</div><div data-dshow="dispute">${daiSel('d_dispute',['没有','有，需要诉讼'],d.dispute?'有，需要诉讼':'没有','亲属产权纠纷（整体约 1–3 年）')}</div><div data-dshow="price">${inp('d_price','成交价（万）',d.price,'','num')}</div><div data-dshow="pay">${daiSel('d_pay',DAI_PAYS,d.pay==='按揭'||d.pay==='全款'?d.pay:'还没定','买方付款方式')}</div><div data-dshow="pay">${inp('d_dep','定金（万）',d.dep,'','num')}</div><div data-dshow="lamt">${inp('d_lamt','贷款（万）',d.lamt,'','num')}</div><div data-dshow="pay">${daiSel('d_debt',DEBTS.map(x=>x[1]),(DEBTS.find(x=>x[0]===d.debt)||DEBTS[0])[1],'业主贷款')}</div><div data-dshow="pay">${daiSel('d_jg',['不走监管','走资金监管'],d.jg?'走资金监管':'不走监管','资金监管')}</div></div>
   <div class="fgrid">${inp('d_fee','代办费（元）',d.fee,'','num')}${inp('d_paid','已收（元）',d.paid,'','num')}</div>
   <label class="fld" for="d_note"><span>备注</span><textarea id="d_note" rows="2" placeholder="如 业主周三下午才有空、要带押过户">${esc(d.note||'')}</textarea></label>
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="dai-save">保存</button></div>`;
@@ -4955,7 +5068,7 @@ function daiFormHTML(){
 function daiFormSync(){
   const t=($('#d_type')||{}).value||'过户手续',r=DAI_ROLE[t]||DAI_ROLE['过户手续'];
   const side=daiSideOK(t)?DAI_SIDE_K[($('#d_side')||{}).value]||'':'';
-  const show={rbsub:t==='危房重建',dispute:daiCanDispute(t),sub:t==='旧证换证',from:t!=='旧证换证'&&t!=='危房重建',rel:t==='亲属买卖'||t==='赠与'||t==='继承',why:t==='析产',price:t==='过户手续'||t==='亲属买卖',side:daiSideOK(t),peer:!!side,pay:daiPayOK(t)};
+  const show={rbsub:t==='危房重建',dispute:daiCanDispute(t),sub:t==='旧证换证',from:t!=='旧证换证'&&t!=='危房重建',rel:t==='亲属买卖'||t==='赠与'||t==='继承',why:t==='析产',price:t==='过户手续'||t==='亲属买卖',side:daiSideOK(t),peer:!!side,pay:daiPayOK(t),lamt:daiPayOK(t)&&($('#d_pay')||{}).value==='按揭'};
   document.querySelectorAll('#sheet [data-dshow]').forEach(e=>{e.hidden=!show[e.dataset.dshow]});
   const lab=(id,txt)=>{const e=$('#'+id);if(e&&e.previousElementSibling)e.previousElementSibling.textContent=txt};
   const opt=k=>side&&side!==k?'（对方的，可不填）':'';
@@ -4966,7 +5079,7 @@ function daiFormSync(){
 /* A job opened from a sold listing keeps the listing's id and starts with the shared steps the listing already ticked. */
 function daiFromP(pre){
   const p=pre&&pre.pid&&S.items.get(pre.pid);if(!p)return {};
-  const st={};Object.keys(P2D).forEach(k=>{const x=progOf(p)[k];if(x&&x.done)st[P2D[k]]={done:x.done}});
+  const st={};FL_SHARED.forEach(k=>{const x=progOf(p)[k];if(x&&x.done)st[k]={done:x.done}});
   return {pid:p.id,st};
 }
 function daiSave(){
@@ -4977,7 +5090,8 @@ function daiSave(){
   const sub=t==='旧证换证'?(v('d_sub')||'普通换证'):t==='危房重建'?(v('d_rbsub')||'农村宅基地房'):'',dispute=daiCanDispute(t)&&v('d_dispute')==='有，需要诉讼';
   const side=daiSideOK(t)?DAI_SIDE_K[v('d_side')]||'':'';
   const pay=daiPayOK(t)&&(v('d_pay')==='按揭'||v('d_pay')==='全款')?v('d_pay'):'';
-  const base={type:t,sub,dispute,side,pay,peer:side?v('d_peer'):'',peerPhone:side?v('d_peerPhone'):'',town:v('d_town'),addr:v('d_addr'),from:t==='旧证换证'||t==='危房重建'?'':v('d_from'),fromPhone:t==='旧证换证'||t==='继承'||t==='危房重建'?'':v('d_fromPhone'),to:v('d_to'),toPhone:v('d_toPhone'),rel:v('d_rel'),why:v('d_why'),price:num('d_price'),fee:num('d_fee'),paid:num('d_paid'),note:v('d_note')};
+  const debt=daiPayOK(t)?(DEBTS.find(x=>x[1]===v('d_debt'))||DEBTS[0])[0]:'',jg=daiPayOK(t)&&v('d_jg')==='走资金监管';
+  const base={type:t,sub,dispute,side,pay,peer:side?v('d_peer'):'',peerPhone:side?v('d_peerPhone'):'',town:v('d_town'),addr:v('d_addr'),from:t==='旧证换证'||t==='危房重建'?'':v('d_from'),fromPhone:t==='旧证换证'||t==='继承'||t==='危房重建'?'':v('d_fromPhone'),to:v('d_to'),toPhone:v('d_toPhone'),rel:v('d_rel'),why:v('d_why'),price:num('d_price'),dep:daiPayOK(t)?num('d_dep'):'',lamt:pay==='按揭'?num('d_lamt'):'',debt,jg,fee:num('d_fee'),paid:num('d_paid'),note:v('d_note')};
   let o;
   if(old){
     o={...old,...base};
@@ -4995,12 +5109,13 @@ function daiSave(){
   S.sheet={type:'dai',id:o.id,back:S.sheet.back};S.resetTop=true;render();renderSheet(true);toast(old?'已保存':'已开单');
 }
 function daiProgText(d){
-  const st=daiSt(d),nx=daiNext(d),cn=daiCourtNext(d),open=!!(nx||cn);
-  const line=(k,cur)=>{const x=st[k]||{};return x.done?`✓ ${k}（${mdTxt(x.done)}完成）`:k===cur?`→ ${k}${x.plan?'（预计'+planTxt(x)+'）':'（正在安排）'}`:`○ ${k}`};
-  const court=daiCourt(d).length?['诉讼（和上面的工作同步进行）：'].concat(daiCourt(d).map(k=>line(k,cn))):[];
+  const st=daiSt(d),nx=daiNext(d),cn=daiCourtNext(d),open=!!(nx||cn),sale=daiPayOK(d.type),fl=sale?dFlow(d):null,mo=sale?dMo(d):null,curs=daiCur(d);
+  const line=(k,cur)=>{const x=st[k]||{},n=sale?flNote(k,fl,mo,true):'',t=n?' '+n:'';return x.done?`✓ ${k}（${mdTxt(x.done)}完成）${t}`:cur.includes(k)?`→ ${k}${x.plan?'（预计'+planTxt(x)+'）':'（正在安排）'}${t}`:`○ ${k}${t}`};
+  const court=daiCourt(d).length?['诉讼（和上面的工作同步进行）：'].concat(daiCourt(d).map(k=>line(k,cn?[cn]:[]))):[];
+  const money=sale?flNextMoney(daiSteps(d),st,fl,mo):'';
   const wait=open?[d.dispute?'因为涉及产权纠纷要走诉讼，'+(d.type==='旧证换证'?'测量等工作':'其他手续')+'会同步进行，整体一般要 1–3 年，我会一直跟进。':daiWJ(d)?'重新测量和换证现时一般要 9–12 个月，我会一直跟进。':'']:[];
-  const now=[nx,cn].filter(Boolean).join('，');
-  return [`【${daiClientType(d)}进度】${d.addr||daiWho(d)}`].concat(daiSteps(d).map(k=>line(k,nx)),court,wait.filter(Boolean),[open?`目前在办：${now}。有任何问题随时找我。`:'手续都已经办完了，有任何问题随时找我。']).join('\n');
+  const now=curs.concat(cn?[cn]:[]).join('，')+(curs.length>1?'（同时在办）':'');
+  return [`【${daiClientType(d)}进度】${d.addr||daiWho(d)}`].concat(daiSteps(d).map(k=>line(k,curs)),court,money?[money]:[],wait.filter(Boolean),[open?`目前在办：${now}。有任何问题随时找我。`:'手续都已经办完了，有任何问题随时找我。']).join('\n');
 }
 /* On a sale each material belongs to the seller ('o'), the buyer ('b') or both (''); the copy to one side reads without the side's name. */
 function matSideOf(t){
@@ -5022,11 +5137,11 @@ function daiHTML(d){
   const st=daiSt(d),nx=daiNext(d),r=DAI_ROLE[d.type]||DAI_ROLE['过户手续'],fee=Number(d.fee)||0,paid=Number(d.paid)||0;
   const who=[r[0]&&(d.from||d.fromPhone)?`<div class="acts mact"><span class="note" style="align-self:center">${esc(r[0])}：${esc(d.from||'')}</span>${telBtn('电话',d.fromPhone)}</div>`:'',(d.to||d.toPhone)?`<div class="acts mact"><span class="note" style="align-self:center">${esc(r[1])}：${esc(d.to||'')}</span>${telBtn('电话',d.toPhone)}</div>`:''].join('');
   const peer=daiSide(d)&&(d.peer||d.peerPhone)?`<div class="acts mact"><span class="note" style="align-self:center">合作同行：${esc(d.peer||'')}</span>${telBtn('电话',d.peerPhone)}</div>`:'';
-  const facts=[daiSide(d)?(daiSide(d)==='o'?'只负责卖方（业主）这一边':'只负责买方（客户）这一边'):'',daiPay(d)?'买方'+daiPay(d):'',d.dispute?'涉及亲属产权纠纷，需诉讼':'',d.rel?(d.type==='继承'?'与被继承人关系：':'双方是')+d.rel:'',d.why?'析产原因：'+d.why:'',has(d.price)?'成交价 '+d.price+' 万':''].filter(Boolean).join(' · ');
-  const cn=daiCourtNext(d),wait=k=>daiIsFile(k)&&!!cn;
-  const stepRow=(k,cur)=>{const x=st[k]||{};
-    return `<div class="row stp${x.done?' done':k===cur?' cur':''}"${!x.done&&k===cur?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}</span>`:`${wait(k)?'<span class="m">要等判决生效后才能递件</span>':''}${planInputs(k,x,'data-dstep',d.id)}`}</span>${x.done?`<button class="chip" data-act="dai-undo" data-k="${esc(k)}" data-id="${esc(d.id)}">撤销</button>`:`<button class="chip" data-act="dai-done" data-k="${esc(k)}" data-id="${esc(d.id)}">完成</button>`}</div>`};
-  const steps=daiSteps(d).map(k=>stepRow(k,nx)).join('')+(daiCourt(d).length?`<p class="note" style="margin:10px 0 0"><b>诉讼</b>（和上面的工作同步进行）</p>`+daiCourt(d).map(k=>stepRow(k,cn)).join(''):'');
+  const facts=[daiSide(d)?(daiSide(d)==='o'?'只负责卖方（业主）这一边':'只负责买方（客户）这一边'):'',daiPay(d)?'买方'+daiPay(d):'',daiPayOK(d.type)&&d.debt&&d.debt!=='none'?'业主贷款：'+(DEBTS.find(x=>x[0]===flDebt(dFlow(d)))||['',''])[1]:'',daiPayOK(d.type)&&d.jg?'走资金监管':'',d.dispute?'涉及亲属产权纠纷，需诉讼':'',d.rel?(d.type==='继承'?'与被继承人关系：':'双方是')+d.rel:'',d.why?'析产原因：'+d.why:'',has(d.price)&&!daiPayOK(d.type)?'成交价 '+d.price+' 万':''].filter(Boolean).join(' · ');
+  const cn=daiCourtNext(d),wait=k=>daiIsFile(k)&&!!cn,sale=daiPayOK(d.type),fl=sale?dFlow(d):null,mo=sale?dMo(d):null,curs=daiCur(d);
+  const stepRow=(k,cur)=>{const x=st[k]||{},on=!x.done&&cur.includes(k),n=[sale?flNote(k,fl,mo,false):'',sale?daiTheirs(d,k):''].filter(Boolean).join(' · ');
+    return `<div class="row stp${x.done?' done':on?' cur':''}"${on?' aria-current="step"':''} style="padding:8px 0;border:0;align-items:center"><i class="dot" aria-hidden="true"></i><span class="mid"><span class="t">${esc(k)}</span>${x.done?`<span class="m">已完成 ${esc(mdTxt(x.done))}${n?' · '+esc(n):''}</span>`:`${wait(k)?'<span class="m">要等判决生效后才能递件</span>':''}${n?`<span class="m">${esc(n)}</span>`:''}${planInputs(k,x,'data-dstep',d.id)}`}</span>${x.done?`<button class="chip" data-act="dai-undo" data-k="${esc(k)}" data-id="${esc(d.id)}">撤销</button>`:`<button class="chip" data-act="dai-done" data-k="${esc(k)}" data-id="${esc(d.id)}">完成</button>`}</div>`};
+  const steps=(sale&&mo.price?`<p class="note" style="margin:0">${esc(['成交价 '+wanT(mo.price),mo.dep?'定金 '+wanT(mo.dep):'',fl.loan&&mo.loan?'贷款 '+wanT(mo.loan):'',(fl.loan?'首期 ':'房款 ')+wanT(mo.first)].filter(Boolean).join('，'))}</p>${flWarn(fl,mo).map(w=>`<p class="note" style="margin:0;color:var(--warn)">${esc(w)}</p>`).join('')}`:'')+daiSteps(d).map(k=>stepRow(k,curs)).join('')+(daiCourt(d).length?`<p class="note" style="margin:10px 0 0"><b>诉讼</b>（和上面的工作同步进行）</p>`+daiCourt(d).map(k=>stepRow(k,cn?[cn]:[])).join(''):'');
   const mats=(d.mats||[]).map((x,i)=>`<div class="row" style="padding:6px 0;border:0;align-items:center"><button class="btn txt mat" data-act="dai-mat" data-i="${i}" data-id="${esc(d.id)}" aria-pressed="${x.ok?'true':'false'}"><span class="ck${x.ok?' on':''}">${x.ok?'✓':''}</span><span>${esc(x.t)}</span></button><button class="chip del" data-act="dai-mdel" data-i="${i}" data-id="${esc(d.id)}" aria-label="删掉这项">删</button></div>`).join('');
   const got=(d.mats||[]).filter(x=>x.ok).length,tot=(d.mats||[]).length;
   const logs=(d.logs||[]).slice(0,8).map(l=>`<div class="m" style="font-size:13px;color:var(--muted)">${esc(fmtTs(l.ts))} ${esc(l.t)}</div>`).join('');
@@ -5853,7 +5968,7 @@ function daiAct(a,id,el){
     if(a==='dai-done'&&!daiNext(o)&&!daiCourtNext(o))o.status='已办完';
     if(a==='dai-undo'&&d.status==='已办完')o.status='进行中';
     put(o);
-    const lp=o.pid&&S.items.get(o.pid);if(lp&&!lp.deleted&&lp.prog&&D2P[k]&&progSteps(lp).includes(D2P[k]))progSet(lp,D2P[k],a==='dai-done'?todayStr():'','（代办单同步）');
+    const lp=o.pid&&S.items.get(o.pid);if(lp&&!lp.deleted&&lp.prog&&FL_SHARED.includes(k)&&progSteps(lp).includes(k))progSet(lp,k,a==='dai-done'?todayStr():'','（代办单同步）');
     re();
     if(a==='dai-done')toast(daiNext(o)||daiCourtNext(o)?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'手续都办完了'+(daiOwe(o)>0?'，代办费还差 '+daiOwe(o)+' 元':''));
   }
@@ -6575,9 +6690,11 @@ document.addEventListener('click',e=>{
     else if(a==='cwon'){S.sheet={type:'cwon',id};renderSheet(true)}
     else if(a==='cwon-pick')cwonPick(S.sheet.id,el.dataset.p);
     else if(a==='prog-start'){const p=S.items.get(el.dataset.id);if(p){const s2={'签约':{done:todayStr()}};progSave(p,s2,{loan:p.pay==='按揭'})}}
-    else if(a==='prog-loan'){const p=S.items.get(el.dataset.id);if(p){const loan=!p.prog.loan;progSave(p,null,{loan});daiPaySync(daiOfP(p),loan?'按揭':'全款')}}
+    else if(a==='prog-loan'){const p=S.items.get(el.dataset.id);if(p){const loan=!p.prog.loan;progSave(p,null,{loan});daiFlowSync(daiOfP(p),S.items.get(p.id))}}
+    else if(a==='prog-jg'){const p=S.items.get(el.dataset.id);if(p){const jg=!pFlow(p).jg,o=progSave(p,null,{jg});put({...o,logs:[{ts:Date.now(),t:'交易进度：'+(jg?'走资金监管':'不走资金监管')}].concat(o.logs||[])});renderSheet(true);daiFlowSync(daiOfP(p),S.items.get(p.id))}}
+    else if(a==='prog-debt'){const p=S.items.get(el.dataset.id),v=el.dataset.v;if(p&&DEBTS.some(x=>x[0]===v)&&pFlow(p).debt!==v){const o=progSave(p,null,{debt:v});put({...o,logs:[{ts:Date.now(),t:'交易进度：业主贷款 '+DEBTS.find(x=>x[0]===v)[1]}].concat(o.logs||[])});renderSheet(true);daiFlowSync(daiOfP(p),S.items.get(p.id))}}
     else if(a==='prog-done'||a==='prog-undo'){const p=S.items.get(el.dataset.id);if(p){const k=el.dataset.k,s2={...progOf(p)};s2[k]={...(s2[k]||{}),done:a==='prog-done'?todayStr():''};const o=progSave(p,s2),care=k==='交楼'?(a==='prog-done'?addDays(30):''):o.care;put({...o,care:care||'',logs:[{ts:Date.now(),t:(a==='prog-done'?'交易进度：'+k+' 完成':'交易进度：撤销 '+k)}].concat(o.logs||[])});
-      const ld=daiOfP(p);if(ld&&P2D[k]&&daiSteps(ld).includes(P2D[k]))daiSet(ld,P2D[k],a==='prog-done'?todayStr():'','（房源交易进度同步）');renderSheet(true);if(a==='prog-done')toast(progNext(S.items.get(p.id))?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'交易手续全部完成。一个月后会提醒你问候一下买卖双方')}}
+      const ld=daiOfP(p);if(ld&&FL_SHARED.includes(k)&&daiSteps(ld).includes(k))daiSet(ld,k,a==='prog-done'?todayStr():'','（房源交易进度同步）');renderSheet(true);if(a==='prog-done')toast(progNext(S.items.get(p.id))?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'交易手续全部完成。一个月后会提醒你问候一下买卖双方')}}
     else if(a==='p2dai'){const p=S.items.get(el.dataset.id);if(p){const d=daiOfP(p);if(d){S.daiDel='';S.sheet={type:'dai',id:d.id,back:p.id}}else S.sheet={type:'daiForm',pre:p2daiPre(p),back:p.id};S.resetTop=true;renderSheet(true);if(!d)daiFormSync()}}
     else if(a==='loandoc'){const o=S.items.get(el.dataset.id),sd=el.dataset.side==='o'?'o':'b',gh=el.dataset.kind==='gh';if(o){const nm=String((o.kind==='c'?o.name:o.kind==='d'?(sd==='o'?o.from:o.to):sd==='o'?o.owner:(ctCfParty(o,'b')||{}).n)||'').trim();copyOut(gh?ghDocText(sd,nm,o.kind==='p'?o:daiP(o)):loanDocText(sd,nm),'已复制'+(sd==='b'?'买方':'卖方')+'的'+(gh?'过户':'按揭')+'资料，可以粘贴到微信')}}
     else if(a==='prog-copy'){const p=S.items.get(el.dataset.id);if(p)copyOut(progText(p),'已复制进度消息')}
@@ -6853,8 +6970,9 @@ document.addEventListener('change',e=>{
   if(S.sheet&&S.sheet.type==='tax'){updateTax();return}
   if(S.sheet&&S.sheet.type==='loan'){updateLoan();return}
   if(S.sheet&&S.sheet.type==='route'){updateRoute();return}
-  if(t.id==='d_type'||t.id==='d_side'){daiFormSync();return}
+  if(t.id==='d_type'||t.id==='d_side'||t.id==='d_pay'){daiFormSync();return}
   if(t.dataset&&t.dataset.dstep){const d=S.items.get(t.dataset.id);if(d){const k=t.dataset.dstep,st={...daiSt(d)};st[k]=planSet(st[k]||{},t.value,t.dataset.end==='1');put({...d,st});renderSheet(true);render()}return}
+  if(t.dataset&&t.dataset.pm){const p=S.items.get(t.dataset.id);if(p&&p.prog){const v=t.value.trim(),n=Number(v);progSave(p,null,{m:{...(p.prog.m||{}),[t.dataset.pm]:v&&n>0?n:''}});daiFlowSync(daiOfP(p),S.items.get(p.id))}return}
   if(t.dataset&&t.dataset.prog){const p=S.items.get(t.dataset.id);if(p){const k=t.dataset.prog,s2={...progOf(p)};s2[k]=planSet(s2[k]||{},t.value,t.dataset.end==='1');progSave(p,s2)}return}
   if(t.dataset&&t.dataset.plan){const c=S.items.get(t.dataset.id);if(c){if(S.wait){toast('正在同步云端数据，请稍等几秒再操作');render();return}put({...c,plan:{...(c.plan||{}),[t.dataset.plan]:t.value||'none'}});render()}return}
   if(t.dataset&&t.dataset.cfg){const k=t.dataset.cfg,v=t.dataset.v,on=k==='off'?!t.checked:!t.checked;S.cfg[k]=S.cfg[k].filter(x=>x!==v).concat(on?[v]:[]);saveCfg();render();renderSheet(true);return}
