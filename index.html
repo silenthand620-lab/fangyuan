@@ -120,7 +120,7 @@ nav i{position:absolute;top:3px;left:calc(50% + 7px);font-style:normal;backgroun
 .ck{flex:none;width:22px;height:22px;border:2px solid var(--muted);border-radius:var(--r4);display:grid;place-items:center;color:var(--accent-ink);font-size:var(--f4);font-weight:700}
 .ck.on{background:var(--accent);border-color:var(--accent)}
 nav .in.selbar{display:flex;align-items:center;gap:10px;padding:8px 16px}
-.selbar span{flex:1;font-weight:600}
+.selbar span{flex:1;font-weight:600;white-space:nowrap}
 .selbar .btn{border:var(--hair) solid var(--line);padding:6px 14px;color:var(--ink);min-height:var(--h2)}
 .selbar .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .row.hasq{border-bottom:0;padding-bottom:6px}
@@ -183,7 +183,7 @@ details.sec[open]>summary::after{transform:rotate(45deg) translate(-2px,-2px)}
 #g1{grid-template-columns:repeat(6,minmax(0,1fr))}#g1>.fld{grid-column:span 3}#g1>.fld.w2{grid-column:1/-1}#g1>.fld.wl{grid-column:span 4}#g1>.fld.ws{grid-column:span 2}#g1>.fld.rs{grid-column:1/span 3}
 .fld span{font-size:var(--f5);color:var(--muted)}
 .fld .u{font-style:normal}.fgrid>.fld{justify-content:flex-end}
-.fld input,.fld select,.fld textarea,.cti input,.ctr input,#ct_fit,#lt,#ld,#cert,#pp,#lk,#bt,#ctext,#ph_p,#ph_c,#vs,#banw,#nb,#i_name,#i_phone,#i_need,#i_src,#u_text,#fp_text,#tp_name,#tp_text,#tp_other,#q_price,#q_floor,#q_mood,#q_status,#o_c,#o_p,#o_who,#o_amt,#o_note,#a_c,#a_p,#a_d,#a_t,#a_place,#v_pid,#v_like,#v_dislike,#v_verdict{width:100%;padding:9px 10px;border:1px solid var(--field-b);border-radius:var(--r2);background:var(--field)}
+.fld input,.fld select,.fld textarea,.cti input,.ctr input,#ct_fit,#lt,#ld,#cert,#pp,#lk,#bt,#ctext,#ph_p,#ph_c,#vs,#banw,#nb,#i_name,#i_phone,#i_need,#i_src,#u_text,#fp_text,#syncin,#tp_name,#tp_text,#tp_other,#q_price,#q_floor,#q_mood,#q_status,#o_c,#o_p,#o_who,#o_amt,#o_note,#a_c,#a_p,#a_d,#a_t,#a_place,#v_pid,#v_like,#v_dislike,#v_verdict{width:100%;padding:9px 10px;border:1px solid var(--field-b);border-radius:var(--r2);background:var(--field)}
 #ld{width:auto;flex:1 1 120px;min-width:0}
 details>summary{cursor:pointer;color:var(--accent);font-weight:600;padding:4px 0}
 details .fgrid{margin-top:12px}
@@ -256,7 +256,7 @@ pre.copy{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;font:inherit
 .tg.on .sw::after{left:18px}
 .log+.mact{margin-top:2px}
 #q{border-radius:var(--r2);padding:10px 12px}
-.fld input,.fld select,.fld textarea,.cti input,.ctr input,#ct_fit,#lt,#ld,#cert,#pp,#lk,#bt,#ctext,#ph_p,#ph_c,#vs,#banw,#nb,#i_name,#i_phone,#i_need,#i_src,#u_text,#fp_text,#tp_name,#tp_text,#tp_other,#q_price,#q_floor,#q_mood,#q_status,#o_c,#o_p,#o_who,#o_amt,#o_note,#a_c,#a_p,#a_d,#a_t,#a_place{border-radius:var(--r2);padding:9px 12px;min-height:var(--hr)}
+.fld input,.fld select,.fld textarea,.cti input,.ctr input,#ct_fit,#lt,#ld,#cert,#pp,#lk,#bt,#ctext,#ph_p,#ph_c,#vs,#banw,#nb,#i_name,#i_phone,#i_need,#i_src,#u_text,#fp_text,#syncin,#tp_name,#tp_text,#tp_other,#q_price,#q_floor,#q_mood,#q_status,#o_c,#o_p,#o_who,#o_amt,#o_note,#a_c,#a_p,#a_d,#a_t,#a_place{border-radius:var(--r2);padding:9px 12px;min-height:var(--hr)}
 .callq input,#c_log{border-radius:var(--r2);padding:9px 12px;min-height:var(--hr)}
 .thumb{width:56px;height:56px;border-radius:var(--r2)}
 .facts{border-radius:var(--r1)}
@@ -432,7 +432,7 @@ h2{font-size:var(--f5);font-weight:500;padding:18px 16px 6px;letter-spacing:.02e
 /* Fields: filled, the edge only shows on focus; selects get the system chevron. */
 :is(input,select,textarea):focus{--field-b:var(--accent)}
 :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea):focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
-.fld select,#fpanel select,select[data-plan]{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:11px 7px!important;padding-right:32px!important}
+.fld select,#fpanel select,#lk,select[data-plan]{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:11px 7px!important;padding-right:32px!important}
 .fc input{background:var(--fill)}
 /* Settings: inset grouped cards on the grouped background, rows in label colour with a grey chevron. */
 .sheet[data-type=settings]{background:var(--grp);gap:10px}
@@ -529,12 +529,23 @@ small{font-size:var(--f5)}
 .t.tn small{display:inline-block;max-width:100%;margin-left:0}
 .ky{width:1.35em;height:1.35em;margin:-6px 1px -5px 6px;fill:var(--muted);vertical-align:-.1em}
 .rt.pr small{font-size:var(--f5)}
+.log.pno{display:flex;align-items:center;gap:10px;padding:6px 0} .log.pno .pnh{flex:1;min-width:0} .log.pno .pnh>span{flex:none} .log.pno .pnh>.note{flex:1;min-width:0} .log.pno select{width:5.8em!important;flex:none;margin-top:0!important;color:var(--muted)}
+@media (max-width:430px){.log.pno .pnh{flex-wrap:wrap;gap:0 8px!important}.log.pno .pnh>.note{flex:0 0 100%}}
+/* text buttons take the same capsule as the rest */
+.sheet .btn:not(.pri):not(.danger):not(.txt):not(.b2l):not(select){background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:var(--r3);padding:5px 14px;min-height:var(--h3);font-size:var(--f5)}
+.sheet .foot .btn:not(.pri):not(.danger):not(.txt):not(select){background:var(--fill);border-radius:var(--r1);padding:8px 14px;font-size:var(--f3)}
+/* beside a taller box the capsule sits in its middle */
+.sheet .fgrid>.btn:not(.pri){margin-bottom:calc((var(--hr) - var(--h3))/2)}
+.sheet[data-type=link] .row,.sheet[data-type=won] .row,.sheet[data-type=cwon] .row{padding-left:0;padding-right:0}
+.phl{display:flex;flex-direction:column;gap:18px}
+.sheet .btn.b2l{flex-direction:column;align-items:flex-start;text-align:left;padding:10px 14px;line-height:1.4} .b2l small{font-size:var(--f5);font-weight:400;opacity:.85}
 /* The asking price is in the alert red of iOS, unit included, so it is the first thing seen (user, 2026-12-22); 底价 and the unit price stay grey. */
 .row .price .pu{color:inherit;font-weight:700}
 #list .row.pl::after{left:84px}
 #list .row.pl.pk::after{left:118px}
 #list .row.cl::after{left:56px}
-.row .m.sgm{display:block;overflow:hidden;max-height:4.6em}
+/* four whole lines at most: a height between two lines leaves the top of the next one showing */
+.row .m.sgm{display:block;overflow:hidden;line-height:1.4;max-height:5.6em}
 .sl{display:inline-block;margin-left:-13px;padding-right:13px}
 .sl>i{display:inline-block;width:13px;text-align:center;font-style:normal}
 /* Listing and client pages: even spacing, so the facts start higher. */
@@ -547,6 +558,7 @@ small{font-size:var(--f5)}
 .taglist>span{flex:none;font-size:var(--f5);color:var(--muted)}
 .taglist>b{flex:1;min-width:0;overflow:hidden;font-weight:400}
 .taglist i{color:var(--muted)}
+@media (max-width:350px){.selbar .btn{padding:6px 9px!important;white-space:nowrap}nav .in.selbar{gap:8px}.qa .qb{padding-left:9px;padding-right:9px;white-space:nowrap}}
 @media (max-width:380px){.sheet[data-type=detail] .mact .qb{padding-left:10px;padding-right:10px}}
 @media (max-width:360px){.sheet[data-type=detail]>.dacts{gap:4px}.sheet[data-type=detail]>.dacts .chip{font-size:var(--f5);padding:6px 3px}}
 .whos{border-top:var(--hair) solid var(--line);border-bottom:var(--hair) solid var(--line)}
@@ -709,7 +721,7 @@ const PF=[
  {k:'district',l:'区域 / 板块',t:'text',m:1},
  {k:'school',l:'对口学校（仅自己参考）',t:'text',ph:'如 勒流中心小学、勒流中学',m:1,show:c=>!c||SCHOOL_CATS.includes(c)},
  {k:'key',l:'钥匙',t:'sel',o:['','无钥匙','有钥匙','密码钥匙'],m:1},
- {k:'keyCode',l:'钥匙/密码（仅自己可见）',t:'text',ph:'如 密码 2580#，或 钥匙在门卫',m:1},
+ {k:'keyCode',l:'钥匙/密码（仅自己可见）',t:'text',ph:'如 2580# 或 门卫有',m:1},
  {k:'auth',l:'委托方式',t:'sel',o:['','独家','普通','钥匙','VIP'],m:1},
  {k:'expire',l:'委托到期日',t:'date',m:1},
  {k:'status',l:'状态',t:'sel',o:P_STATUS,m:1},
@@ -1571,7 +1583,7 @@ function matchBlock(o){
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
   const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o)})).sort((a,b)=>rank(b)-rank(a)).slice(0,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
-  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb" data-act="pmatch-copy" data-id="${esc(o.id)}">复制这套发给客户</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
+  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="pmatch-copy" data-id="${esc(o.id)}">复制这套发给客户</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
 
 /* ---------- lists ---------- */
@@ -1892,6 +1904,8 @@ const flpW=(n,u)=>{n=Number(n);if(!(n>0))return 0;return Math.round((u==='元'?n
 const flpDay=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
 const flpGap=(a,b)=>Math.abs(new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/864e5;
 const flpDTxt=d=>d?(d.slice(0,4)===todayStr().slice(0,4)?'':Number(d.slice(0,4))+'年')+mdTxt(d):'';
+/* A date for reading: 12月23日, with the year only when it is another year; anything that is not a date is shown as it is. */
+const dShow=d=>/^\d{4}-\d\d-\d\d$/.test(String(d))?flpDTxt(String(d)):String(d||'');
 function flpDates(t){
   const out=[],T=todayStr(),cy=Number(T.slice(0,4)),rel={'今天':0,'今日':0,'昨天':-1,'前天':-2,'明天':1,'后天':2};let last='',m;
   FLP_DATE.lastIndex=0;
@@ -2444,7 +2458,7 @@ function phonesHTML(){
   if(!L.length)return `<div class="sh-head"><div><h3>补业主电话</h3><p>所有有效房源都有业主电话了</p></div></div><div class="foot"><button class="btn" data-act="close">关闭</button></div>`;
   return `<div class="sh-head"><div><h3>补业主电话</h3><p>${L.length} 套有效房源还没有业主电话，填完一起保存</p></div></div>
   <details><summary>粘贴一批，自动对上房源</summary><div class="sec" style="margin-top:8px"><textarea id="ph_paste" rows="4" placeholder="每行一套：地址或门牌 + 称呼 + 电话，顺序随意。如：&#10;某某路8号 陈生 13912345678&#10;某某巷12号 13800001111 何小姐"></textarea><div><button class="btn" data-act="phones-match">对上房源</button></div></div></details>
-  <div>${L.map(p=>`<div class="sec" style="gap:6px"><b style="font-weight:600">${esc(p.name)}${p.addr?' <small>'+esc(p.addr)+'</small>':''}<small> · ${esc([p.cat,priceTxt(p)].filter(Boolean).join(' · '))}</small></b><div class="fgrid"><label class="fld"><span>业主称呼</span><input data-ph-owner="${esc(p.id)}" type="text" value="${esc(p.owner||'')}"></label><label class="fld"><span>电话</span><input data-ph-tel="${esc(p.id)}" type="tel" inputmode="tel"></label></div></div>`).join('')}</div>
+  <div class="phl">${L.map(p=>`<div class="sec" style="gap:6px"><b style="font-weight:600">${esc(p.name)}${p.addr?' <small>'+esc(p.addr)+'</small>':''}<small> · ${esc([p.cat,priceTxt(p)].filter(Boolean).join(' · '))}</small></b><div class="fgrid"><label class="fld"><span>业主称呼</span><input data-ph-owner="${esc(p.id)}" type="text" value="${esc(p.owner||'')}"></label><label class="fld"><span>电话</span><input data-ph-tel="${esc(p.id)}" type="tel" inputmode="tel"></label></div></div>`).join('')}</div>
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="phones-save">保存</button></div>`;
 }
 /* Match pasted lines to listings by the address text they contain; no Claude, works offline. */
@@ -4902,7 +4916,7 @@ ${lg||'（还没有）'}`,{cache:false,onText:({text})=>{st.text=text;const el=$
 }
 function logsBlock(o){
   const logs=o.logs||[];
-  return `<div class="sec"><b>跟进${o.next?' · 下次 '+esc(o.next)+' '+dueLabel(o.next):''}</b>
+  return `<div class="sec"><b>跟进${o.next?' · 下次 '+esc(dShow(o.next))+' '+dueLabel(o.next):''}</b>
     <div class="qd">${['电话','微信','带看','面谈'].map(x=>`<button class="chip" data-act="tag" data-v="${x}">${x}</button>`).join('')}</div>
     ${phraseChips(o)}
     <textarea id="lt" rows="2" placeholder="记一笔，如：带看，客户嫌贵，等业主回价"></textarea>
@@ -4936,10 +4950,10 @@ function ownerNoteBlock(o){const t=noteSplit(o).own;return t?`<dl class="facts">
 function propFacts(o,priv){
   const f=[['户型',o.rooms?o.rooms+'室':''],['铺位',o.shops?o.shops+'个':''],['总套数',unitsTotal(o)?unitsTotal(o)+'套':''],['套型',unitMix(o)],['电梯',liftOf(o)],['建筑面积',o.area?o.area+'㎡':''],['占地',o.land?o.land+'㎡':''],[floorLabel(o.cat),o.floor],['朝向',o.orient],['入车',CAR_CATS.includes(o.cat)?carOf(o):''],['装修',o.deco],['年份',o.year],['区域',o.district],['对口学校',priv?o.school:''],['土地性质',o.landType],['买家资格',limitOf(o)==='不限'?'':[LIMIT_SHORT[limitOf(o)]||limitOf(o),o.village].filter(Boolean).join(' · ')],['报建条件',o.buildReq&&o.buildReq!=='不限'&&!isRent(o)?o.buildReq+(o.village&&limitOf(o)==='不限'?' · '+o.village:''):''],['层高',o.height?o.height+'米':''],['配电',o.power?o.power+'千瓦':''],['容积率',o.far],['交易方式',o.cat==='厂房'&&!isRent(o)?o.tradeMode:''],['现有月租',o.rent?Number(o.rent).toLocaleString()+'元':''],['年回报',yieldTxt(o)]];
   if(priv)f.push(['钥匙',[o.key,o.keyCode].filter(Boolean).join(' · ')]);
-  if(priv)f.push(['委托',[o.auth,o.expire?'至'+o.expire:''].filter(Boolean).join(' ')]);
+  if(priv)f.push(['委托',[o.auth,o.expire?'至 '+dShow(o.expire):''].filter(Boolean).join(' ')]);
   const rows=f.filter(x=>has(x[1]));
   const nt=priv?noteSplit(o).pub:'';
-  return (rows.length?`<dl class="facts">${rows.map(x=>`<div${x[0]==='套型'?' class="w"':''}><dt>${x[0]}</dt><dd>${segs(x[1])}</dd></div>`).join('')}${nt?`<div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(nt)}</dd></div>`:''}</dl>`:(nt?`<dl class="facts"><div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(nt)}</dd></div></dl>`:''));
+  return (rows.length?`<dl class="facts">${rows.map(x=>`<div${x[0]==='套型'?' class="w"':''}><dt>${x[0]}</dt>${x[0]==='委托'?`<dd style="word-break:keep-all">${segs(x[1]).replace('年','年<wbr>')}</dd>`:`<dd>${segs(x[1])}</dd>`}</div>`).join('')}${nt?`<div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(nt)}</dd></div>`:''}</dl>`:(nt?`<dl class="facts"><div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(nt)}</dd></div></dl>`:''));
 }
 const DTABS={p:[['info','资料'],['deal','成交要点'],['log','跟进'],['match','匹配'],['promo','推广']],c:[['info','资料'],['need','需求'],['log','跟进'],['match','匹配']]};
 const tabsFor=k=>DTABS[k].filter(x=>x[0]!=='promo'||ON('promo'));
@@ -4987,7 +5001,7 @@ function detailHTML(o){
   else if(tab==='deal')h+=(isP?ofbBlock(o)+progBlock(o)+careBlock(o)+ownerNoteBlock(o):'')+updBtn(o)+noteBlock(o)+dealBlock(o)+(isP?valBlock(o)+compBlock(o):'')+(ON('views')?feedbackBlock(o):'');
   else if(tab==='need')h+=updBtn(o)+(askBlock(o)||'<p class="note">主要需求都已经了解到了。</p>')+(ON('views')?viewsBlock(o):'');
   else if(tab==='log')h+=logsBlock(o);
-  else if(tab==='match')h+=(isP||!ON('plan')?'':planBlock(o))+(ON('neg')?negBlock(o):'')+(matchBlock(o)||'<p class="note">已结束的记录不再匹配。</p>')+(isActive(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:'');
+  else if(tab==='match'){const mb=matchBlock(o)||'';h+=(isP||!ON('plan')?'':planBlock(o))+(ON('neg')?negBlock(o):'')+(mb||'<p class="note">已结束的记录不再匹配。</p>')+(isActive(o)&&!mb.includes('appt-new')?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:'');}
   else if(tab==='promo')h+=promoBlock(o);
   return h+foot;
 }
@@ -5031,7 +5045,7 @@ function planBlock(c){
   if(!cActive(c))return '';
   const {pool,pick}=planOf(c),t=pick.t?S.items.get(pick.t):null;
   if(pool.length<2||!pool.some(x=>x.m))return `<div class="sec"><b>推盘方案</b><p class="note">${pool.some(x=>x.m)?'可选的房源太少，暂时排不出对比。':'还没有适合当目标盘的房源。'}同类房源多了以后，这里会按“先次后好”排出带看顺序。</p></div>`;
-  return `<div class="sec"><b>推盘方案（带看顺序：先次后好）</b>${ROLES.map((r,i)=>{const p=pick[r[0]]?S.items.get(pick[r[0]]):null;return `<div class="log"><div style="display:flex;gap:8px;align-items:baseline"><span class="st" style="background:${r[0]==='t'?'var(--price)':'var(--muted)'};margin:0">${i+1}</span><span style="font-weight:600">${r[1]}</span><span class="note">${r[2]}</span></div><select data-plan="${r[0]}" data-id="${esc(c.id)}" aria-label="${r[1]}" style="width:100%;margin-top:6px;padding:8px 10px;min-height:var(--hr);border:1px solid var(--field-b);border-radius:var(--r2);background:var(--field)"><option value="">不安排</option>${pool.map(x=>`<option value="${esc(x.p.id)}"${p&&p.id===x.p.id?' selected':''}>${esc(x.p.name)}${x.p.addr?' '+esc(x.p.addr):''}（${esc(priceTxt(x.p))}）</option>`).join('')}</select>${p?`<p class="note" style="margin-top:4px">${esc([specs(p),contrast(c,p,t)].filter(Boolean).join(' ｜ '))}${prepOf(p).length?'<br>可能会问：'+esc(prepOf(p).join('；')):''} <button class="btn txt" data-act="open" data-id="${esc(p.id)}" style="font-size:var(--f5);padding:0 2px;min-height:0;color:var(--accent,#1f3a5f);font-weight:600">看房源 ›</button></p>`:''}</div>`}).join('')}
+  return `<div class="sec"><b>推盘方案（带看顺序：先次后好）</b>${ROLES.map((r,i)=>{const p=pick[r[0]]?S.items.get(pick[r[0]]):null;return `<div class="log${p?'':' pno'}"><div class="pnh" style="display:flex;gap:8px;align-items:baseline"><span class="st" style="background:${r[0]==='t'?'var(--price)':'var(--muted)'};margin:0">${i+1}</span><span style="font-weight:600">${r[1]}</span><span class="note">${r[2]}</span></div><select data-plan="${r[0]}" data-id="${esc(c.id)}" aria-label="${r[1]}" style="width:100%;margin-top:6px;padding:8px 10px;min-height:var(--hr);border:1px solid var(--field-b);border-radius:var(--r2);background:var(--field)"><option value="">不安排</option>${pool.map(x=>`<option value="${esc(x.p.id)}"${p&&p.id===x.p.id?' selected':''}>${esc(x.p.name)}${x.p.addr?' '+esc(x.p.addr):''}（${esc(priceTxt(x.p))}）</option>`).join('')}</select>${p?`<p class="note" style="margin-top:4px">${esc([specs(p),contrast(c,p,t)].filter(Boolean).join(' ｜ '))}${prepOf(p).length?'<br>可能会问：'+esc(prepOf(p).join('；')):''} <button class="btn txt" data-act="open" data-id="${esc(p.id)}" style="font-size:var(--f5);padding:0 2px;min-height:0;color:var(--accent,#1f3a5f);font-weight:600">看房源 ›</button></p>`:''}</div>`}).join('')}
     <div class="acts mact"><button class="qb pri" data-act="route-open" data-id="${esc(c.id)}">按这个路线一起约</button><button class="qb" data-act="plan-copy" data-id="${esc(c.id)}">复制带看路线（自己用）</button></div></div>`;
 }
 /* Before the viewing: what earlier viewers worried about and the listing's known weak points, so the answer is ready before the question. */
@@ -5064,7 +5078,8 @@ function negBlock(o){
   const isP=o.kind==='p';
   const pairs=(isP?clients().map(c=>({c,p:o})):[...new Set(offersOf(o).map(x=>x.pid))].map(id=>({c:o,p:S.items.get(id)})).filter(x=>x.p&&!x.p.deleted)).map(x=>({...x,sum:pairSum(x.c,x.p)})).filter(x=>x.sum);
   if(!pairs.length)return `<div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>记出价或回价</button></div>`;
-  return `<div class="sec"><b>议价记录</b>${pairs.length?pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${esc(other.name)}${!isP&&other.addr?' '+esc(other.addr):''}</div><p>${segs(x.sum.text)}</p>${x.sum.hint?`<p class="due ${x.sum.ok?'':'warn'}" style="white-space:normal">${segs(x.sum.hint)}</p>`:''}<div class="note" style="margin-top:4px">${x.sum.rounds.map(r=>`<span class="nu">${fmtTs(r.ts)}</span> ${r.who==='c'?'客户出价':'业主回价'} <span class="nu">${r.amt}${x.sum.u}</span>${r.note?'，'+esc(r.note):''}`).join('<br>')}</div><div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记下一轮</button></div></div>`}).join(''):''}<div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>记一次出价或回价</button></div></div>`;
+  const oth=`<button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>${isP?'记别的客户':'记别的房源'}</button>`;
+  return `<div class="sec"><b>议价记录</b>${pairs.length?pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${esc(other.name)}${!isP&&other.addr?' '+esc(other.addr):''}</div><p>${segs(x.sum.text)}</p>${x.sum.hint?`<p class="due ${x.sum.ok?'':'warn'}" style="white-space:normal">${segs(x.sum.hint)}</p>`:''}<div class="note" style="margin-top:4px">${x.sum.rounds.map(r=>`<span class="nu">${fmtTs(r.ts)}</span> ${r.who==='c'?'客户出价':'业主回价'} <span class="nu">${r.amt}${x.sum.u}</span>${r.note?'，'+esc(r.note):''}`).join('<br>')}</div><div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记下一轮</button>${pairs.length===1?oth:''}</div></div>`}).join(''):''}${pairs.length===1?'':`<div class="acts mact">${oth}</div>`}</div>`;
 }
 /* ---------- resale home tax estimate, by the user's own formula ---------- */
 const TAX_CATS=['商品房','单家','出租屋','联排别墅','独栋别墅','地皮'];
@@ -5675,7 +5690,7 @@ const daiHay=d=>[daiType(d),d.type,d.addr,d.town,d.from,d.fromPhone,d.to,d.toPho
 function daiRow(d,right){
   const px=daiPlanX(d),late=daiOpen(d)&&px.plan&&diffDays(planEnd(px)||px.plan)<0;
   const m=[daiType(d)+(daiSideTxt(d)?'（'+daiSideTxt(d)+'）':''),d.addr,daiOpen(d)?daiNextTxt(d):d.status,daiFeeTxt(d)].filter(Boolean).join(' · ');
-  return `<button class="row" data-act="dai-open" data-id="${esc(d.id)}"><span class="mid"><span class="t">${esc(daiWho(d))}</span><span class="m">${esc(m)}</span></span>${right||(late?'<span class="due warn">已过预计日期</span>':'')}</button>`;
+  return `<button class="row" data-act="dai-open" data-id="${esc(d.id)}"><span class="mid"><span class="t">${esc(daiWho(d))}</span><span class="m sgm">${segl(m)}</span></span>${right||(late?'<span class="due warn">已过预计日期</span>':'')}</button>`;
 }
 function daiChips(){return ['进行中','已办完','全部'].map(x=>`<button class="chip${(S.f==='有效'?'进行中':S.f)===x?' on':''}" data-act="chip" data-v="${x}">${x}</button>`).join('')}
 function daiListHTML(){
@@ -5824,7 +5839,7 @@ const CT_F_M3=[['jia','卖方（甲方）'],['yi','买方（乙方）'],['loc','
 const CT_FIELDS={
   m3:CT_F_M3,
   /* 协助还款协议书, the annex named in 第七条第7款 (from the user's signed copy, 2026-12-22) */
-  hk:[['jia','卖方（甲方）'],['yi','买方（乙方）'],['loc','物业地址（“佛山市”后面的部分）',1],['sdate','原合同哪天签的（如 2026-12-22）'],['cfdate','三方哪天前到银行确认欠款'],['p1','首期款（万元）',1,1],
+  hk:[['jia','卖方（甲方）'],['yi','买方（乙方）'],['loc','物业地址（“佛山市”后面的部分）',1],['sdate','原合同哪天签的'],['cfdate','三方哪天前到银行确认欠款'],['p1','首期款（万元）',1,1],
     ['co','经纪方（公司全称）',1,0,o=>o.party!=='ind'],['agn','经纪人姓名',0,0,o=>o.party==='ind'],['agtel','经纪人电话',0,0,o=>o.party==='ind'],['agid','经纪人身份证号',1,0,o=>o.party==='ind']],
   ls:[['loc','物业地址（“佛山市”后面的部分）',1],['co','经纪方（公司全称）',1,0,o=>o.party!=='ind']],
   m2:CT_F_SALE,
@@ -6313,7 +6328,7 @@ function ctHTML(){
     <div class="foot"><button class="btn" data-act="close">${sh.back?'返回':'关闭'}</button></div>`;
   }
   const k=c.k,m=CT_META[k],v=c.v||{},op=c.o||{},set=Object.keys(ctVals()).length+ctChosen(k,op).length;
-  const fld=([key,label,wide,amt])=>`<label class="fld${wide?' w2':''}" for="ct_${key}"><span>${esc(typeof label==='function'?label(op):label)}</span><input id="ct_${key}" data-ct="${key}" type="text"${amt||/^(keys|cards|moto)$/.test(key)?' inputmode="decimal"':key==='agtel'?' inputmode="tel"':''} maxlength="${/^(comm|other|coaddr|agaddr|loc)$/.test(key)?120:60}" value="${esc(v[key]||'')}" autocomplete="off">${amt?`<small class="ctamt" id="cta_${key}">${esc(ctAmtNote(key))}</small>`:''}${key==='total'&&c.src?`<small class="ctsrc">按议价记录最后一次：${esc(c.src)}</small>`:''}</label>`;
+  const fld=([key,label,wide,amt])=>`<label class="fld${wide?' w2':''}" for="ct_${key}"><span>${esc(typeof label==='function'?label(op):label)}</span><input id="ct_${key}" data-ct="${key}" type="text"${amt||/^(keys|cards|moto)$/.test(key)?' inputmode="decimal"':key==='agtel'?' inputmode="tel"':''} maxlength="${/^(comm|other|coaddr|agaddr|loc)$/.test(key)?120:60}" value="${esc(v[key]||'')}"${key==='sdate'||key==='cfdate'?' placeholder="如 2026-12-22"':''} autocomplete="off">${amt?`<small class="ctamt" id="cta_${key}">${esc(ctAmtNote(key))}</small>`:''}${key==='total'&&c.src?`<small class="ctsrc">按议价记录最后一次：${esc(c.src)}</small>`:''}</label>`;
   const isOn=(g,x)=>g.m?Array.isArray(op[g.g])&&op[g.g].includes(x.v):op[g.g]===x.v;
   const grp=g=>(g.sec?`<div class="ctsh">${esc(g.sec)}</div>`:'')+(ctGroupOn(g,op)?`<div class="ctg${g.w?' ctsub':''}"><span>${esc(g.l)}</span><div class="qd">${g.c.map(x=>`<button class="chip${isOn(g,x)?' on':''}" data-act="ct-o" data-g="${g.g}" data-v="${x.v}" aria-pressed="${isOn(g,x)}">${esc(x.l)}</button>`).join('')}</div></div>`+(k==='m3'&&(g.g==='way1'&&op.way1==='help'||g.g==='list'&&op.list==='y')?`<div class="ctg ctsub"><span>附件</span><div class="qd"><button class="qb" data-act="ct-annex" data-v="${g.g==='list'?'ls':'hk'}">写《${g.g==='list'?'物品交接清单':'协助还款协议书'}》</button></div></div>`:''):'');
   const raw=Array.isArray(v.items)?v.items:[],items=!CT_ROWS[k]?'':`${ctFiHTML()}<div class="sec"><b>物品${raw.length?' · '+raw.length+' 样':''}</b><p class="note">点一下加进清单，再点一下拿掉。数量没填的写 1，备注没填的打 ×；一样都没选，表格留空手写。</p>
@@ -7135,10 +7150,10 @@ function syncpriceHTML(p){
   return `<div class="sh-head"><div><h3>挂牌价要跟着改吗？</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}</p></div></div>
   <div class="sec"><p style="margin:0">业主回价 <b>${sh.amt}${u}</b>，现在挂牌价 <b>${esc(priceTxt(p))}</b>${has(p.floorPrice)?'，底价 <b>'+p.floorPrice+u+'</b>':''}。</p></div>
   <div class="sec" style="gap:8px">
-    <button class="btn pri" data-act="syncprice-floor" style="text-align:left">记为底价 ${sh.amt}${u}<small style="display:block;font-weight:400;opacity:.8">挂牌价不动，留谈价空间；底价只有你看得到，客户出价到了会提示可以促成</small></button>
-    <button class="btn" data-act="syncprice-yes" style="text-align:left">挂牌价也改成 ${sh.amt}${u}<small style="display:block;font-weight:400;opacity:.8">业主整体${lower?'降价':'调价'}，匹配、清单、推广都按新价</small></button>
-    <button class="btn" data-act="syncprice-no" style="text-align:left">只给这位客户<small style="display:block;font-weight:400;opacity:.8">只是这一轮的谈判价，挂牌价和底价都不动</small></button>
-  </div>`;
+    <button class="btn pri b2l" data-act="syncprice-floor">记为底价 ${sh.amt}${u}<small>挂牌价不动，留谈价空间；底价只有你看得到，客户出价到了会提示可以促成</small></button>
+    <button class="btn b2l" data-act="syncprice-yes">挂牌价也改成 ${sh.amt}${u}<small>业主整体${lower?'降价':'调价'}，匹配、清单、推广都按新价</small></button>
+    <button class="btn b2l" data-act="syncprice-no">只给这位客户<small>只是这一轮的谈判价，挂牌价和底价都不动</small></button>
+  </div><div style="height:4px"></div>`;
 }
 function quickHTMLSheet(p){
   const u=isRent(p)?'元/月':'万';
@@ -7153,7 +7168,8 @@ function quickHTMLSheet(p){
 }
 /* ---------- call mode: every open item on one page, options as single taps, saved once ---------- */
 function callHTML(o){
-  const isP=o.kind==='p',defs=isP?PF:CF,list=isP?askSort(ASKP.filter(x=>askOn(x)&&x[0](o))):ASK.filter(x=>askOn(x)&&x[0](o)),ph=isP?o.ownerPhone:o.phone;
+  /* Two questions may ask for the same field (发票价 and 出证日期 also belong to 房产来源): only the first shows it, or the empty second box would wipe the answer on saving. */
+  const isP=o.kind==='p',defs=isP?PF:CF,seen={},ph=isP?o.ownerPhone:o.phone;
   const ctl=k=>{
     if(k==='_tags')return '<div class="qd" id="tagbox"></div>';
     const f=defs.find(d=>d.k===k),cur=S.call.vals[k]!==undefined?S.call.vals[k]:(o[k]==null?'':String(o[k]));
@@ -7164,8 +7180,9 @@ function callHTML(o){
     }
     return lab+`<input id="c_${k}" data-callk="${k}" type="${f.t==='num'?'number':f.t==='date'?'date':'text'}"${f.t==='num'?' inputmode="decimal" step="any"':''} value="${esc(cur)}" placeholder="${esc(f.ph||'')}">`;
   };
+  const list=(isP?askSort(ASKP.filter(x=>askOn(x)&&x[0](o))):ASK.filter(x=>askOn(x)&&x[0](o))).map(x=>[x,x[2].filter(k=>!seen[k]&&(seen[k]=1))]).filter(x=>x[1].length);
   return `<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?'边问业主边点，问完保存一次':'边聊边点，聊完保存一次'}</p></div>${ph?`<a class="btn" style="flex:none" href="tel:${esc(ph)}" data-act="call" data-v="${esc(ph)}">${esc(ph)}</a>`:''}</div>
-  ${list.length?`<div>${list.map(x=>`<div class="callq"><b>${esc(askT(x,o))}</b>${x[2].map(ctl).join('')}</div>`).join('')}</div>`:'<p class="note">要登记的项目都已经齐了。</p>'}
+  ${list.length?`<div>${list.map(([x,ks])=>`<div class="callq"><b>${esc(askT(x,o))}</b>${ks.map(ctl).join('')}</div>`).join('')}</div>`:'<p class="note">要登记的项目都已经齐了。</p>'}
   <label class="fld" for="c_log"><span>通话备注（可不填，会记为一条跟进）</span><textarea id="c_log" rows="2"></textarea></label>
   <div class="foot"><button class="btn" data-act="call-cancel">取消</button><button class="btn pri" data-act="call-save">保存</button></div>`;
 }
@@ -7507,7 +7524,7 @@ document.addEventListener('click',e=>{
       const cur=S.sheet&&S.items.get(S.sheet.id);if(!cur)return;
       const d=el.dataset.v,v=el.dataset.p,o={...cur,logs:[{ts:Date.now(),t:v}].concat(cur.logs||[])};
       o.next=d==='keep'?(cur.next||''):d===''?'':addDays(Number(d));
-      put(o);if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(o.next?'，下次 '+o.next:''));
+      put(o);if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(o.next?'，下次 '+dShow(o.next):''));
     }
     else if(a==='vs-save'){applyCfg({vs:$('#vs').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.vs.length+' 个村居标签')}
     else if(a==='ban-save'){applyCfg({ban:$('#banw').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.ban.length+' 个违规词')}
