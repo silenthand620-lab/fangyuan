@@ -1034,7 +1034,7 @@ function pConflicts(p){
   if(asRentBld(p)&&Number(p.units)&&unitsSum(p)>Number(p.units))out.push({why:'总套数写 '+p.units+' 套，单间、一房一厅这些加起来有 '+unitsSum(p)+' 套',how:'现在按加起来的算，点“编辑”改一下。'});
   if(noLoan(p)&&t.includes('可贷款'))out.push({why:'土地性质是'+p.landType+'，按不能按揭处理，卖点里却有“可贷款”',how:'文案和评论回复会说“不能按揭”，和卖点对不上。',tag:'可贷款'});
   if(isRent(p))TAX_TAGS.filter(x=>t.includes(x)).forEach(x=>out.push({why:'出租房源带了“'+x+'”，这是买卖时的税费条件',how:'出租文案用不上。',tag:x}));
-  /* The 村居 tag says one village while the name says another (found on 基头大路, 2026-12-12): filters and client matching go by the tag. */
+  /* The 村居 tag says one village while the name says another: filters and client matching go by the tag. */
   if(p.village){const nm=String(p.name||''),hit=(S.cfg.vs||[]).find(v=>v&&v.length>=2&&v!==p.village&&nm.includes(v));if(hit&&!nm.includes(p.village))out.push({why:'名称里是“'+hit+'”，村居标签选的是“'+p.village+'”',how:'按村居筛选和匹配客户用的是标签，点“编辑”改一下。'})}
   return out;
 }
