@@ -723,6 +723,7 @@ const PF=[
  {k:'floorPrice',l:'业主底价',t:'num',u:1},
  {k:'landType',l:'土地性质',t:'sel',o:['','国有出让','国有划拨','集体','宅基地','其他','集体合同','集体流转','国有土地证'],m:1,show:c=>c!=='商品房'},
  {k:'restrict',l:'买家资格限制',t:'sel',o:['','不限','限本村村民','限本村且一户一宅','补地价后不限'],m:1,show:(c,deal,lt)=>LIMITED.includes(lt)&&!NOLIMIT_CATS.includes(c)},
+ {k:'premium',l:'补地价 万（买家另付，仅自己可见）',t:'num',ph:'包补地价的不用填',m:1,show:(c,deal,lt)=>deal!=='出租'&&LIMITED.includes(lt)&&!NOLIMIT_CATS.includes(c)},
  {k:'owner',l:'业主称呼 / 微信名',t:'text',cl:'rs'},
  {k:'ownerPhone',l:'业主电话',t:'tel'},
  {k:'contact',l:'联系人是谁',t:'text',ph:'如 业主儿子、代理人',cl:'rs'},
@@ -945,6 +946,10 @@ const CF=[
  {k:'cVillage',l:'户籍村居',t:'sel',dyn:1,o:[]},
  {k:'oneHouse',l:'一户一宅资格',t:'sel',o:['','符合一户一宅','已有宅基地，不符合','非本地村民','不清楚']},
  {k:'quota',l:'固化额',t:'sel',o:['','有','没有','待查']},
+ {k:'umax',l:'单价最高 元/㎡',t:'num',ph:'如 12000',m:1},
+ {k:'uno',l:'不可入车的单价最高 元/㎡',t:'num',ph:'不填就同上',m:1},
+ {k:'uprem',l:'上面的单价含不含补地价',t:'sel',o:['','含补地价','不含补地价'],m:1},
+ {k:'uland',l:'可入车的，土地性质要（可多选，不选为不限）',t:'multi',w:1,o:['国有出让','国有土地证','国有划拨','集体合同','集体流转','集体'],m:1},
  {k:'landReq',l:'土地性质要求（可多选，不选为不限）',t:'multi',w:1,o:['国有出让','国有土地证','国有划拨','集体合同','集体流转','集体'],m:1},
  {k:'must',l:'其他硬性要求',t:'text',ph:'如 要临街、层高6米以上',w:1,m:1},
  {k:'avoid',l:'明确不要的',t:'text',ph:'如 不要集体土地、不要顶楼',w:1,m:1},
@@ -1269,6 +1274,21 @@ function unitPrice(p){
   if(isRent(p))return pre+(Math.round(p.price/base*10)/10)+'元/㎡/月';
   return pre+Math.round(p.price*1e4/base).toLocaleString()+'元/㎡';
 }
+/* Price per ㎡ as a number, on the same base unitPrice shows: plot for houses and land, floor area for the rest. */
+const uNum=(p,add)=>{const b=Number(byLand(p)?p.land:p.area),v=Number(p.price)+(Number(p.price)>0&&add||0);return b>0&&v>0?(isRent(p)?v/b:v*1e4/b):0};
+const uOn=c=>Number(c.umax)>0||Number(c.uno)>0||multiOf(c.uland).length>0;
+/* A client's cap per ㎡, which may differ by car access ("不能进车 8000 以内，或可入车、国有出让 12000 以内").
+   st: ok / no / car (depends on car access, not recorded) / area (no price or size to work it out); null when the client set none. The 5% leeway is the one the total budget has. */
+function uFit(c,p){
+  if(!uOn(c))return null;
+  /* A buyer from outside the village pays the land premium on top; a client whose cap covers it is measured with it added. */
+  const pay=c.uprem==='含补地价'&&eligible(c,p)==='pay',prem=pay?Number(p.premium)||0:0;
+  const u=uNum(p,prem),cap=Number(c.umax)||0,no=Number(c.uno)||0,land=multiOf(c.uland),car=CAR_CATS.includes(p.cat)?carOf(p):'可入车';
+  const chk=out=>{const lim=out&&no?no:cap;return {lim,ok:(out||!land.length||!p.landType||land.includes(effLand(p)))&&(!lim||!u||u<=lim*1.05)}};
+  const a=chk(false),b=chk(true),st=car?((car==='不可入车'?b:a).ok?'ok':'no'):a.ok&&b.ok?'ok':a.ok||b.ok?'car':'no';
+  return {u,prem,lim:(car==='不可入车'||!car&&!a.ok?b:a).lim,st:st==='no'?'no':!u&&(cap||no)?'area':pay&&!prem&&(cap||no)?'prem':st};
+}
+const uTxt=c=>{if(!uOn(c))return '';const n=v=>Number(v).toLocaleString()+'元/㎡以内',cap=Number(c.umax)||0,no=Number(c.uno)||0,l=multiOf(c.uland).join('或'),t=(cap||no)&&c.uprem?'（'+c.uprem+'）':'';return (no||l?[cap||l?'可入车'+(l?'、'+l:'')+(cap?' '+n(cap):''):'',no?'不可入车 '+n(no):''].filter(Boolean).join('；'):n(cap))+t};
 function budgetTxt(c){
   if(!has(c.bmin)&&!has(c.bmax))return '';
   const u=isRent(c)?'元/月':'万',a=Number(c.bmin)>0;
@@ -1316,11 +1336,13 @@ function planLabel(x){
   return `<span class="due">${n}天后起</span>`;
 }
 /* Only the step in hand is open; a later one shows its date, and a tap opens it to change the date or finish it (user, 2026-12-22). */
+/* The client gathers the papers; the agent only sends the list as a reminder (user, 2026-12-24). Records keep the old key, only the wording changes. */
+const stepNm=k=>k==='收齐材料'?'发材料清单':k;
 function stepHTML(k,x,{on,n,sn,id,attr,act,wait}){
   const key=id+'|'+k,head=`<i class="dot" aria-hidden="true"></i>`,undo=`<button class="chip" data-act="${act}-undo" data-k="${esc(k)}" data-id="${esc(id)}">撤销</button>`;
-  if(x.done)return `<div class="row stp done">${head}<span class="mid"><span class="t">${esc(k)}</span><span class="m">已完成 ${esc(mdTxt(x.done))}${n?' · '+esc(n):''}</span></span>${undo}</div>`;
+  if(x.done)return `<div class="row stp done">${head}<span class="mid"><span class="t">${esc(stepNm(k))}</span><span class="m">已完成 ${esc(mdTxt(x.done))}${n?' · '+esc(n):''}</span></span>${undo}</div>`;
   const open=on||S.stpOpen===key,dt=x.plan?'预计'+planTxt(x):sn||'选日期',rest=sn?n.slice(sn.length).replace(/^ · /,''):n;
-  return `<div class="row stp${on?' cur':open?'':' fold'}"${on?' aria-current="step"':''}>${head}<span class="mid">${on?`<span class="t">${esc(k)}</span>`:`<button class="t" data-act="stp" data-k="${esc(k)}" data-id="${esc(id)}" aria-expanded="${open}" aria-label="${esc(k)}，${esc(dt)}">${esc(k)}</button>`}${wait?'<span class="m">要等判决生效后才能递件</span>':''}<span class="m sf"><b>${esc(dt)}</b>${rest?'<i> · </i>'+esc(rest):''}</span>${n?`<span class="m so">${esc(n)}</span>`:''}${planInputs(k,x,attr,id)}</span><button class="chip" data-act="${act}-done" data-k="${esc(k)}" data-id="${esc(id)}">完成</button></div>`;
+  return `<div class="row stp${on?' cur':open?'':' fold'}"${on?' aria-current="step"':''}>${head}<span class="mid">${on?`<span class="t">${esc(stepNm(k))}</span>`:`<button class="t" data-act="stp" data-k="${esc(k)}" data-id="${esc(id)}" aria-expanded="${open}" aria-label="${esc(stepNm(k))}，${esc(dt)}">${esc(stepNm(k))}</button>`}${wait?'<span class="m">要等判决生效后才能递件</span>':''}<span class="m sf"><b>${esc(dt)}</b>${rest?'<i> · </i>'+esc(rest):''}</span>${n?`<span class="m so">${esc(n)}</span>`:''}${planInputs(k,x,attr,id)}</span><button class="chip" data-act="${act}-done" data-k="${esc(k)}" data-id="${esc(id)}">完成</button></div>`;
 }
 function planInputs(k,x,attr,id){
   const one=(lab,end,v)=>`<label class="dwhen"><span>${lab}</span><input type="date" aria-label="${esc(k)}${end?'最晚日期':lab==='从'?'最早日期':'预计日期'}" ${attr}="${esc(k)}"${end?' data-end="1"':''} data-id="${esc(id)}" value="${esc(v||'')}" class="dstep"></label>`;
@@ -1509,6 +1531,7 @@ function score(c,p){
   const price=Number(p.price);
   if(c.bmax&&price&&price>c.bmax*1.05)return 0;
   if(c.bmin&&price&&price<c.bmin*0.7)return 0;
+  const uf=uFit(c,p);if(uf&&uf.st==='no')return 0;
   if(!catOk(c,p))return 0;
   const lr=multiOf(c.landReq);if(lr.length&&p.landType&&!isRent(p)&&!lr.includes(effLand(p)))return 0;
   if(c.deal==='买房'&&eligible(c,p)==='no')return 0;
@@ -1545,7 +1568,10 @@ function schoolHit(c,p){
 }
 /* Conditions the client set that the listing has not recorded yet: these listings may fit, ask before sending. */
 function fcUnknown(c,p){
-  const u=[];
+  const u=[],uf=uFit(c,p);
+  if(uf&&uf.st==='car')u.push('能否入车');
+  if(uf&&uf.st==='area')u.push('单价');
+  if(uf&&uf.st==='prem')u.push('补地价');
   if(c.rooms&&!p.rooms&&SCHOOL_CATS.includes(p.cat)&&p.cat!=='出租屋')u.push('几房');
   if((c.amin||c.amax)&&!Number(p.area)&&p.cat!=='地皮')u.push('面积');
   if((c.lmin||c.lmax)&&!Number(p.land)&&p.cat!=='商品房')u.push('占地');
@@ -1580,6 +1606,15 @@ function fitOf(c,p){
     }else if(has(p.price)&&price){
       if(bmax>=price)good.push('预算覆盖挂牌价');else bad.push('挂牌价超预算 '+r2(price-bmax)+u+'，要探底价');
     }
+  }
+  const uf=uFit(c,p),un=n=>Math.round(n).toLocaleString()+'元/㎡';
+  if(uf){
+    const ul=uf.prem?'连补地价单价 ':'单价 ';
+    if(uf.st==='prem')bad.push('补地价多少没登记，客户的单价是含补地价的，要问清');
+    if(uf.st==='area')bad.push('价格或面积没登记，算不出单价');
+    else if(uf.lim&&uf.u>uf.lim)bad.push(ul+un(uf.u)+'，超上限 '+un(uf.u-uf.lim)+(uf.st==='no'?'':'，要探底价'));
+    else if(uf.st==='ok'&&uf.lim)good.push(ul+un(uf.u)+'，在 '+un(uf.lim)+' 以内');
+    if(uf.st==='car')bad.push('能不能入车没登记，单价上限不一样，要确认');
   }
   const ps=pairSum(c,p);
   if(ps&&ps.ok)good.push(ps.met?'价格已谈拢':'客户出价已到业主底价');
@@ -2409,6 +2444,35 @@ function daiSet(d,k,want,why){
   if(!want&&d.status==='已办完')o.status='进行中';
   put(o);
 }
+/* A planned date changed on one page goes to the linked page too, for the steps both have (user, 2026-12-24). A step already done there keeps its own. */
+function planMirror(s0,s1,t0,steps){
+  let t=t0,ch=false;const same=(a,b)=>(a.plan||'')===(b.plan||'')&&(a.plan2||'')===(b.plan2||'');
+  FL_SHARED.forEach(k=>{
+    const b=s1[k]||{},c=t[k]||{};
+    if(same(s0[k]||{},b)||!steps.includes(k)||c.done||same(c,b))return;
+    t={...t,[k]:{...c,plan:b.plan||'',plan2:b.plan2||''}};ch=true;
+    if(k==='缴税和过户'&&steps.includes(FL_JG))t=flJgFollow(t,c.plan);
+  });
+  return ch?t:null;
+}
+function planSync(id,s0,s1){
+  const o=S.items.get(id);if(!o)return;
+  if(o.kind==='d'){
+    const p=daiP(o);if(!p||!p.prog||p.status!=='已成交'||isRent(p)||!daiPayOK(o.type)||(daiOfP(p)||{}).id!==o.id)return;
+    const t=planMirror(s0,s1,progOf(p),progSteps(p));if(t){const q={...p,prog:{...p.prog,s:t}};q.next=progPlan(q);put(q)}
+  }else{
+    const d=daiOfP(o);if(!d||isRent(o)||!daiPayOK(d.type)||!daiOpen(d))return;
+    const t=planMirror(s0,s1,daiSt(d),daiSteps(d));if(t)put({...d,st:t});
+  }
+}
+/* A sold listing still in hand and the 代办 job opened from it are one deal: 待办 lists it once, under the listing, with what the job still needs (user, 2026-12-24). */
+const daiMerged=d=>{const p=daiP(d);return !!p&&inProg(p)&&daiOpen(d)&&(daiOfP(p)||{}).id===d.id};
+const progDai=p=>{const d=ON('dai')?daiOfP(p):null;return d&&daiMerged(d)?d:null};
+function progDaiNote(p,cur){
+  const d=progDai(p);if(!d)return '';
+  const own=daiNexts(d).filter(k=>!cur.includes(k))[0],x=own?daiSt(d)[own]||{}:{};
+  return own?`<small class="also">${esc('代办'+stepNm(own)+(x.plan?' '+planTxt(x):''))}</small>`:'';
+}
 /* ---------- marking a listing sold: pick the buyer once, the rest follows ---------- */
 function wonCands(p){
   const touched=c=>viewsOf(c).some(v=>v.pid===p.id)||offersOf(c).some(x=>x.pid===p.id)||inqOf(c).some(x=>x.pid===p.id)||apptsOf(c).some(a=>a.pid===p.id)||(c.logs||[]).some(l=>logOn(l.t,p));
@@ -2548,7 +2612,7 @@ function todoHTML(){
   const held=heldByAppt(),soon=act.filter(o=>o.next&&diffDays(o.next)>0&&diffDays(o.next)<=7&&!held(o)).sort((a,b)=>a.next<b.next?-1:1);
   const exp=props().filter(p=>pActive(p)&&p.expire&&diffDays(p.expire)<=30).sort((a,b)=>a.expire<b.expire?-1:1);
   const stale=act.filter(o=>!o.next&&Date.now()-lastTouch(o)>=STALE_DAYS*864e5&&!(o.kind==='c'&&o.stage==='C')).sort((a,b)=>staleRank(a)-staleRank(b)||lastTouch(a)-lastTouch(b));
-  const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue():[],nm=newMatchDue();
+  const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue().filter(d=>!daiMerged(d)):[],nm=newMatchDue();
   const inDeal=new Set(deals.map(d=>d.c.id));
   /* One row per listing or client across these groups (user, 2026-12-17): the first group keeps it, the other reasons are written under its label. */
   const also=new Map(),once=(arr,why)=>arr.filter(o=>{if(also.has(o.id)){also.get(o.id).push(why(o));return false}also.set(o.id,[]);return true});
@@ -2559,7 +2623,7 @@ function todoHTML(){
   const ex=(o,lab)=>lab+(also.get(o.id)||[]).map(x=>`<small class="also">${esc(x)}</small>`).join('');
   if(!prog.length&&!dd.length&&!care.length&&!ofb.length&&!deals.length&&!ap.length&&!due.length&&!soon.length&&!exp.length&&!stale.length&&!nm.length)return `<div class="empty"><div>没有待办。写跟进时选一个“下次跟进”日期，到期会出现在这里；超过 30 天没跟进的房源和客户也会自动列出。</div></div>`;
   let h='';
-  if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const cur=progCur(p),st=progOf(p),x=flPlanX(cur,st),gh=st['缴税和过户']||{},n=!isRent(p)&&(cur.includes('缴税和过户')||cur.includes(FL_JG))&&gh.plan&&diffDays(gh.plan)<=3?flNote('缴税和过户',pFlow(p),pMo(p),true).match(/(?:当天付|)(首期|房款|余款) ([\d.]+ 万)/):null;return row(p,(x.plan?planLabel(x):'<span class="due">未定日期</span>')+(n?`<small class="also">买方准备${esc(n[1]+' '+n[2])}</small>`:''),true,'',false,cur.join('、'))}).join('')}`;
+  if(prog.length)h+=`<h2>签约后在办</h2>${prog.map(p=>{const cur=progCur(p),st=progOf(p),x=flPlanX(cur,st),gh=st['缴税和过户']||{},n=!isRent(p)&&(cur.includes('缴税和过户')||cur.includes(FL_JG))&&gh.plan&&diffDays(gh.plan)<=3?flNote('缴税和过户',pFlow(p),pMo(p),true).match(/(?:当天付|)(首期|房款|余款) ([\d.]+ 万)/):null;return row(p,(x.plan?planLabel(x):'<span class="due">未定日期</span>')+(n?`<small class="also">买方准备${esc(n[1]+' '+n[2])}</small>`:'')+progDaiNote(p,cur),true,'',false,cur.join('、'))}).join('')}`;
   if(dd.length)h+=`<h2>代办业务</h2>${dd.map(d=>{if(!daiOpen(d))return daiRow(d,'<span class="due">待收款</span>');return daiRow(d,planLabel(daiPlanX(d)))}).join('')}`;
   if(deals.length)h+=`<h2>在谈的单</h2>${deals.map(dealRow).join('')}`;
   if(ap.length)h+=`<h2>带看安排</h2>${apptGroups(ap).map(apptGroupRow).join('')}`;
@@ -2670,7 +2734,7 @@ function fcTagOpts(c){
 const rangeTxt=(a,b,u='㎡')=>has(a)&&has(b)?a+'–'+b+u:has(a)?a+u+'以上':has(b)?b+u+'以内':'';
 function fcSummary(c){
   const ar=rangeTxt(c.amin,c.amax,'㎡'),ld=rangeTxt(c.lmin,c.lmax,'㎡');
-  return [budgetTxt(c),c.districts,c.rooms?c.rooms+'房以上':'',ar?'建面'+ar:'',ld?'占地'+ld:'',c.school?'读'+c.school:'',tagsOf(c).join('、')].filter(Boolean);
+  return [budgetTxt(c),uTxt(c),c.districts,c.rooms?c.rooms+'房以上':'',ar?'建面'+ar:'',ld?'占地'+ld:'',c.school?'读'+c.school:'',tagsOf(c).join('、')].filter(Boolean);
 }
 function fcPanel(c){
   if(!S.fcOpen){const sum=fcSummary(c);return `<div class="fc"><div class="sum"><span><b>条件</b>${sum.length?segs(sum.join(' · ')):'还没定，点右边加上'}</span><button class="qb" data-act="fc-open">改条件</button></div></div>`}
@@ -2679,12 +2743,12 @@ function fcPanel(c){
   const num=(k,ph)=>`<input id="fc_${k}" type="number" inputmode="decimal" step="any" value="${esc(has(c[k])?c[k]:'')}" placeholder="${ph}" aria-label="${ph}">`;
   const rng=(lab,a,b,unit)=>`<div class="fr"><span>${lab}</span><div class="rng">${num(a,'最低')}<i>至</i>${num(b,'最高')}<i>${unit}</i></div></div>`;
   const schools=[...new Set(props().flatMap(p=>splitNames(p.school)))],want=tagsOf(c);
-  return `<div class="fc on">${rng('预算','bmin','bmax',u)}${resi||c.rooms?`<div class="fr"><span>至少</span><div class="qd">${['','2','3','4','5'].map(v=>`<button class="chip${String(c.rooms||'')===v?' on':''}" data-act="fc-room" data-v="${v}">${v?v+'房':'不限'}</button>`).join('')}</div></div>`:''}${rng('建面','amin','amax','㎡')}${landy?rng('占地','lmin','lmax','㎡'):''}<div class="fr"><span>区域</span><input id="fc_dist" type="text" value="${esc(c.districts||'')}" placeholder="不限，多个用逗号分隔"></div>${resi||c.school?`<div class="fr"><span>学校</span><input id="fc_school" type="text" list="fc_sl" value="${esc(c.school||'')}" placeholder="要读哪所学校，不限就空着"><datalist id="fc_sl">${schools.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>`:''}<div class="fr top"><span>要求</span><div class="qd">${fcTagOpts(c).map(t=>`<button class="chip${want.includes(t)?' on':''}" data-act="fc-tag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div><div class="sum"><span class="note">改的条件会存进${esc(c.name)}的需求，以后匹配也按这个来。</span><button class="qb" data-act="fc-open">收起</button></div></div>`;
+  return `<div class="fc on">${rng('预算','bmin','bmax',u)}${resi||c.rooms?`<div class="fr"><span>至少</span><div class="qd">${['','2','3','4','5'].map(v=>`<button class="chip${String(c.rooms||'')===v?' on':''}" data-act="fc-room" data-v="${v}">${v?v+'房':'不限'}</button>`).join('')}</div></div>`:''}${rng('建面','amin','amax','㎡')}${landy?rng('占地','lmin','lmax','㎡'):''}${landy||uOn(c)?`<div class="fr"><span>单价</span><div class="rng">${num('umax','最高')}<i>不可入车</i>${num('uno','最高，同左不填')}<i>元/㎡</i></div></div>`:''}<div class="fr"><span>区域</span><input id="fc_dist" type="text" value="${esc(c.districts||'')}" placeholder="不限，多个用逗号分隔"></div>${resi||c.school?`<div class="fr"><span>学校</span><input id="fc_school" type="text" list="fc_sl" value="${esc(c.school||'')}" placeholder="要读哪所学校，不限就空着"><datalist id="fc_sl">${schools.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>`:''}<div class="fr top"><span>要求</span><div class="qd">${fcTagOpts(c).map(t=>`<button class="chip${want.includes(t)?' on':''}" data-act="fc-tag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div><div class="sum"><span class="note">改的条件会存进${esc(c.name)}的需求，以后匹配也按这个来。</span><button class="qb" data-act="fc-open">收起</button></div></div>`;
 }
 function fcRows(c,L){
   if(!L.length)return `<div class="empty"><div>按现在的条件，${esc(c.name)}暂时没有合适的房源。${S.fcOpen?'在上面':'点“改条件”'}放宽预算、面积或要求再看。</div></div>`;
   const r=x=>row(x.o,`<b class="price">${priceHTML(x.o)}</b><small>匹配 ${x.s}%</small>`,false,fitHTML(x.f),true);
-  const cond=c.rooms||has(c.amin)||has(c.amax)||has(c.lmin)||has(c.lmax)||c.school||tagsOf(c).length;
+  const cond=c.rooms||uOn(c)||has(c.amin)||has(c.amax)||has(c.lmin)||has(c.lmax)||c.school||tagsOf(c).length;
   if(!cond)return `<h2>符合需求 ${L.length} 套</h2>`+L.map(r).join('');
   const a=L.filter(x=>!x.u.length),b=L.filter(x=>x.u.length);
   return (a.length?`<h2>条件全部对上 ${a.length} 套</h2>`+a.map(r).join(''):'<h2>条件全部对上的暂时没有</h2>')+(b.length?`<h2>${b.length} 套有条件没登记，问清楚再发</h2>`+b.map(r).join(''):'');
@@ -2697,7 +2761,7 @@ function fcPrune(){
 }
 function fcSet(k,v){
   const c=S.forC&&S.items.get(S.forC);if(!c)return;
-  const f={bmin:'bmin',bmax:'bmax',amin:'amin',amax:'amax',lmin:'lmin',lmax:'lmax',dist:'districts',school:'school'}[k];if(!f)return;
+  const f={bmin:'bmin',bmax:'bmax',amin:'amin',amax:'amax',lmin:'lmin',lmax:'lmax',umax:'umax',uno:'uno',dist:'districts',school:'school'}[k];if(!f)return;
   let val;
   if(f==='districts'||f==='school')val=String(v||'').trim().slice(0,60);
   else{val=String(v).trim()===''?'':Number(v);if(val!==''&&!(val>0))val=''}
@@ -4563,6 +4627,7 @@ const BATCH_PROMPT=`下面是一位房产销售手上多套房源的原始资料
 "deco": 从 毛坯、简装、精装、豪装 中选，没有填 ""
 "year": 建成年份，四位数字
 "landType": 从 国有出让、国有划拨、集体、宅基地、其他 中选；厂房改从 集体合同、集体流转、国有土地证、国有出让 中选；没有填 ""
+"premium": 买家要另付的补地价金额，数字，单位万元；包补地价或没提到金额填 ""
 "restrict": 买家资格限制，从 不限、限本村村民、限本村且一户一宅、补地价后不限 中选；资料写“包补地价”“业主补地价”“已补地价”的填 不限，并在 tags 里加 包补地价；没提到填 ""
 "buildReq": 报建（建房）条件，从 不限、需本村村民固化额、需一户一宅 中选，没提到填 ""（注意：买卖不受限、但报建要本村固化额的，restrict 填 不限，buildReq 填 需本村村民固化额）
 "height": 厂房层高，数字，米
@@ -5283,7 +5348,11 @@ const CLIENT_PROMPT=`下面是房产销售记下的一位买房或租房客户�
 "quota": 本村固化额，从 有、没有、待查 中选，没提到填 ""
 "now": 客户目前的居住或经营情况
 "bmin": 预算下限，只填数字。买房单位万元，租房单位元/月
-"bmax": 预算上限，只填数字，单位同上。只说了一个预算数时填到这里
+"bmax": 预算上限，只填数字，单位同上。只说了一个预算数时填到这里；每平方米的单价不是预算，填到 umax
+"umax": 每平方米单价上限，只填数字，单位元（“1.2万一方以内”填 12000），没提到填 ""
+"uno": 客户对不可入车的房源另外说了单价上限时填这里，只填数字，单位元，没提到填 ""
+"uprem": 客户说的单价上限有没有把补地价算进去，从 含补地价、不含补地价 中选，没提到填 ""
+"uland": 客户只对可入车的房源要求的土地性质，从 国有出让、国有土地证、国有划拨、集体合同、集体流转、集体 中选，多个用、分隔，没提到填 ""
 "rooms": 最少要几个房间，数字
 "school": 要读或想对口的学校名称，多所用、分隔，没提到填 ""
 "amin": 建筑面积下限，数字，平方米（“方”也是平方米）
@@ -5403,7 +5472,7 @@ function viewsBlock(c){
 const portraitOf=c=>{const m=c&&c.insight&&String(c.insight.text||'').match(/画像[:：]\s*(.+)/);return m?m[1].trim():''};
 async function runInsight(id){
   const c=S.items.get(id);if(!c||!sampleFn)return;
-  const prof=[['需求',c.deal],['用途',c.purpose],['意向分类',c.cat],['意向区域',c.districts],['预算',budgetTxt(c)],['建筑面积',rangeTxt(c.amin,c.amax)],['占地面积',rangeTxt(c.lmin,c.lmax)],['户型',c.rooms?c.rooms+'房起':''],['要读的学校',c.school],['付款方式',c.pay],['多久内定',c.timeline],['必须满足',tagsOf(c).concat(c.must?[c.must]:[]).join('、')],['明确不要',c.avoid],['谁拍板',c.decider],['目前情况',c.now],['备注',c.note]].filter(x=>has(x[1])).map(x=>x[0]+'：'+x[1]).join('\n');
+  const prof=[['需求',c.deal],['用途',c.purpose],['意向分类',c.cat],['意向区域',c.districts],['预算',budgetTxt(c)],['单价要求',uTxt(c)],['建筑面积',rangeTxt(c.amin,c.amax)],['占地面积',rangeTxt(c.lmin,c.lmax)],['户型',c.rooms?c.rooms+'房起':''],['要读的学校',c.school],['付款方式',c.pay],['多久内定',c.timeline],['必须满足',tagsOf(c).concat(c.must?[c.must]:[]).join('、')],['明确不要',c.avoid],['谁拍板',c.decider],['目前情况',c.now],['备注',c.note]].filter(x=>has(x[1])).map(x=>x[0]+'：'+x[1]).join('\n');
   const vs=viewsOf(c).slice(0,10).map((v,i)=>`${i+1}. ${v.pname||'房源'}${v.pinfo?'（'+v.pinfo+'）':''}｜喜欢：${v.like||'未说'}｜顾虑：${v.dislike||'未说'}｜态度：${v.verdict||'未表态'}`).join('\n');
   const lg=(c.logs||[]).slice(0,15).map(l=>fmtTs(l.ts)+' '+String(l.t||'').slice(0,120)).join('\n');
   const st=S.insight={id,text:'',busy:true};renderSheet();
@@ -5515,7 +5584,7 @@ function detailHTML(o){
       h+=linkBlock(o);
       h+=photosBlock(o,true);
     }else{
-      const f=[['用途',o.purpose],['预算',budgetTxt(o)],['付款',o.pay],['意向分类',o.cat],['区域',o.districts],['多久内定',o.timeline],['户型',o.rooms?o.rooms+'房起':''],['建筑面积',rangeTxt(o.amin,o.amax)],['占地面积',rangeTxt(o.lmin,o.lmax)],['要读的学校',o.school],['户籍村居',o.cVillage],['一户一宅',o.oneHouse],['固化额',o.quota],['土地性质要求',multiOf(o.landReq).join('、')],['谁拍板',o.decider],['必须满足',tagsOf(o).concat(o.must?[o.must]:[]).join('、'),1],['明确不要',o.avoid,1],['目前情况',o.now,1]].filter(x=>has(x[1]));
+      const f=[['用途',o.purpose],['预算',budgetTxt(o)],['单价要求',uTxt(o),1],['付款',o.pay],['意向分类',o.cat],['区域',o.districts],['多久内定',o.timeline],['户型',o.rooms?o.rooms+'房起':''],['建筑面积',rangeTxt(o.amin,o.amax)],['占地面积',rangeTxt(o.lmin,o.lmax)],['要读的学校',o.school],['户籍村居',o.cVillage],['一户一宅',o.oneHouse],['固化额',o.quota],['土地性质要求',multiOf(o.landReq).join('、')],['谁拍板',o.decider],['必须满足',tagsOf(o).concat(o.must?[o.must]:[]).join('、'),1],['明确不要',o.avoid,1],['目前情况',o.now,1]].filter(x=>has(x[1]));
       h+=f.length||o.note?`<dl class="facts">${f.map(x=>`<div${x[2]?' class="w"':''}><dt>${x[0]}</dt><dd>${segs(x[1])}</dd></div>`).join('')}${o.note?`<div class="w"><dt>备注</dt><dd style="font-weight:400;white-space:pre-wrap">${esc(o.note)}</dd></div>`:''}</dl>`:'<p class="note">还没有填需求资料，点“编辑”补充。</p>';
       h+=whoRows([['电话','',o.phone]],o.id);
       if(o.deal==='买房')h+=`<div class="acts mact"><button class="qb" data-act="elig-copy">复制资格查询指引</button>${/按揭/.test(o.pay||'')?`<button class="qb" data-act="loandoc" data-side="b" data-id="${esc(o.id)}">复制按揭资料清单</button>`:''}</div>`;
@@ -5542,7 +5611,7 @@ function planOf(c){
   const pool=planPool(c),auto={t:'',b:'',c:'',f:''},used=new Set();
   const take=x=>{if(x){used.add(x.p.id);return x.p.id}return ''};
   /* Every house on the route must be one this client could actually buy and that meets the hard asks (car access, land type, qualification); it may only be weaker on price, size or age. */
-  const hard=x=>['free','ok','pay'].includes(eligible(c,x.p))&&tagsOf(c).every(t=>tagsOf(x.p).includes(t))&&(!multiOf(c.landReq).length||!x.p.landType||multiOf(c.landReq).includes(effLand(x.p)));
+  const hard=x=>(uFit(c,x.p)||{}).st!=='no'&&['free','ok','pay'].includes(eligible(c,x.p))&&tagsOf(c).every(t=>tagsOf(x.p).includes(t))&&(!multiOf(c.landReq).length||!x.p.landType||multiOf(c.landReq).includes(effLand(x.p)));
   const tgt=pool.find(x=>x.m);
   auto.t=take(tgt);
   /* Different from the target: skip a listing that is the same price with the same selling points, so the four are not repeats of each other. */
@@ -5610,7 +5679,7 @@ function negBlock(o){
   const pairs=(isP?clients().map(c=>({c,p:o})):[...new Set(offersOf(o).map(x=>x.pid))].map(id=>({c:o,p:S.items.get(id)})).filter(x=>x.p&&!x.p.deleted)).map(x=>({...x,sum:pairSum(x.c,x.p)})).filter(x=>x.sum);
   if(!pairs.length)return `<div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>记出价或回价</button></div>`;
   const oth=`<button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>${isP?'记别的客户':'记别的房源'}</button>`;
-  return `<div class="sec"><b>议价记录</b>${pairs.length?pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${esc(other.name)}${!isP&&other.addr?' '+esc(other.addr):''}</div><p>${segs(x.sum.text)}</p>${x.sum.hint?`<p class="due ${x.sum.ok?'':'warn'}" style="white-space:normal">${segs(x.sum.hint)}</p>`:''}<div class="note" style="margin-top:4px">${x.sum.rounds.map(r=>`<span class="nu">${fmtTs(r.ts)}</span> ${r.who==='c'?'客户出价':'业主回价'} <span class="nu">${r.amt}${x.sum.u}</span>${r.note?'，'+esc(r.note):''}`).join('<br>')}</div><div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记下一轮</button>${pairs.length===1?oth:''}</div></div>`}).join(''):''}${pairs.length===1?'':`<div class="acts mact">${oth}</div>`}</div>`;
+  return `<div class="sec"><b>议价记录</b>${pairs.length?pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${esc(other.name)}${!isP&&other.addr?' '+esc(other.addr):''}</div><p>${segs(x.sum.text)}</p>${isDropped(x.c,x.p)?`<p class="note" style="margin:0">客户已不考虑这套，只留记录</p>`:x.sum.hint?`<p class="due ${x.sum.ok?'':'warn'}" style="white-space:normal">${segs(x.sum.hint)}</p>`:''}<div class="note" style="margin-top:4px">${x.sum.rounds.map(r=>`<span class="nu">${fmtTs(r.ts)}</span> ${r.who==='c'?'客户出价':'业主回价'} <span class="nu">${r.amt}${x.sum.u}</span>${r.note?'，'+esc(r.note):''}`).join('<br>')}</div><div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记下一轮</button>${pairs.length===1?oth:''}</div></div>`}).join(''):''}${pairs.length===1?'':`<div class="acts mact">${oth}</div>`}</div>`;
 }
 /* ---------- resale home tax estimate, by the user's own formula ---------- */
 const TAX_CATS=['商品房','单家','出租屋','联排别墅','独栋别墅','地皮'];
@@ -6232,9 +6301,9 @@ const daiOpen=d=>d.status!=='已办完'&&d.status!=='取消';
 const daiWho=d=>(daiSide(d)==='o'?d.from||d.to:d.to||d.from)||'未填姓名';
 const daiOwe=d=>Math.max(0,(Number(d.fee)||0)-(Number(d.paid)||0));
 const daiFeeTxt=d=>!(Number(d.fee)>0)?'':daiOwe(d)>0?'代办费还差 '+daiOwe(d)+' 元':'代办费已收齐';
-function daiNextTxt(d){const ks=daiNexts(d);if(!ks.length)return '手续都办完了';const one=k=>{const x=daiSt(d)[k]||{};return k+(x.plan?' · '+planTxt(x):'')};const c=daiCourtNext(d);return '下一步：'+daiCur(d).map(one).concat(c?['诉讼 '+one(c)]:[]).join('；')}
+function daiNextTxt(d){const ks=daiNexts(d);if(!ks.length)return '手续都办完了';const one=k=>{const x=daiSt(d)[k]||{};return stepNm(k)+(x.plan?' · '+planTxt(x):'')};const c=daiCourtNext(d);return '下一步：'+daiCur(d).map(one).concat(c?['诉讼 '+one(c)]:[]).join('；')}
 const daiDue=()=>dais().filter(d=>daiOpen(d)?daiSoon(d,7):d.status==='已办完'&&daiOwe(d)>0).sort((a,b)=>(daiFirstPlan(a)||'9')<(daiFirstPlan(b)||'9')?-1:1);
-const daiToday=()=>dais().filter(d=>daiOpen(d)&&daiSoon(d,0)).length;
+const daiToday=()=>dais().filter(d=>daiOpen(d)&&daiSoon(d,0)&&!daiMerged(d)).length;
 const daiHay=d=>[daiType(d),d.type,d.addr,d.town,d.from,d.fromPhone,d.to,d.toPhone,d.note].join(' ').toLowerCase();
 function daiRow(d,right){
   const px=daiPlanX(d),late=daiOpen(d)&&px.plan&&diffDays(planEnd(px)||px.plan)<0;
@@ -6311,12 +6380,12 @@ function daiSave(){
   S.sheet={type:'dai',id:o.id,back:S.sheet.back};S.resetTop=true;render();renderSheet(true);toast(old?'已保存':'已开单');
 }
 function daiProgText(d){
-  const st=daiSt(d),nx=daiNext(d),cn=daiCourtNext(d),open=!!(nx||cn),sale=daiPayOK(d.type),fl=sale?dFlow(d):null,mo=sale?dMo(d):null,curs=daiCur(d),sch=sale?dSched(d):null;
-  const line=(k,cur)=>{const x=st[k]||{},n=sale?flNote(k,fl,mo,true):'',t=n?' '+n:'';return x.done?`✓ ${k}（${mdTxt(x.done)}完成）${t}`:cur.includes(k)?`→ ${k}${(sale?schPar(sch.at[k]):x.plan?'（预计'+planTxt(x)+'）':'')||'（正在安排）'}${t}`:`○ ${k}${sale?schPar(sch.at[k]):laterTxt(x)}${t}`};
+  const nm=stepNm,st=daiSt(d),nx=daiNext(d),cn=daiCourtNext(d),open=!!(nx||cn),sale=daiPayOK(d.type),fl=sale?dFlow(d):null,mo=sale?dMo(d):null,curs=daiCur(d),sch=sale?dSched(d):null;
+  const line=(k,cur)=>{const x=st[k]||{},n=sale?flNote(k,fl,mo,true):'',t=n?' '+n:'';return x.done?`✓ ${nm(k)}（${mdTxt(x.done)}完成）${t}`:cur.includes(k)?`→ ${nm(k)}${(sale?schPar(sch.at[k]):x.plan?'（预计'+planTxt(x)+'）':'')||'（正在安排）'}${t}`:`○ ${nm(k)}${sale?schPar(sch.at[k]):laterTxt(x)}${t}`};
   const court=daiCourt(d).length?['诉讼（和上面的工作同步进行）：'].concat(daiCourt(d).map(k=>line(k,cn?[cn]:[]))):[];
   const money=sale?flNextMoney(daiSteps(d),st,fl,mo,sch):'';
   const wait=open?[d.dispute?'因为涉及产权纠纷要走诉讼，'+(d.type==='旧证换证'?'测量等工作':'其他手续')+'会同步进行，整体一般要 1–3 年，我会一直跟进。':daiWJ(d)?'重新测量和换证现时一般要 9–12 个月，我会一直跟进。':'']:[];
-  const now=curs.concat(cn?[cn]:[]).join('，')+(curs.length>1?'（同时在办）':'');
+  const now=curs.concat(cn?[cn]:[]).map(nm).join('，')+(curs.length>1?'（同时在办）':'');
   return [`【${daiClientType(d)}进度】${d.addr||daiWho(d)}`].concat(daiSteps(d).map(k=>line(k,curs)),court,money?[money]:[],wait.filter(Boolean),[open?`目前在办：${now}。有任何问题随时找我。`:'手续都已经办完了，有任何问题随时找我。']).join('\n');
 }
 /* On a sale each material belongs to the seller ('o'), the buyer ('b') or both (''); the copy to one side reads without the side's name. */
@@ -6329,7 +6398,7 @@ function matSideOf(t){
 const matForSide=t=>/^卖方（买方按揭的）：/.test(t)?t.replace(/^卖方（/,'').replace(/^买方按揭的）：/,'买方按揭的：'):/^买方按揭的：/.test(t)?t.replace(/^买方按揭的：/,'按揭的：'):t.replace(/^(双方|卖方：|买方：|卖方|买方)/,'');
 function daiMatText(d,side){
   const sd=daiPayOK(d.type)&&(side==='o'||side==='b')?side:'';
-  const miss=(d.mats||[]).filter(x=>!x.ok&&(!sd||!matSideOf(x.t)||matSideOf(x.t)===sd)).map(x=>'□ '+(sd?matForSide(x.t):x.t));
+  const miss=(d.mats||[]).filter(x=>(!sd||!matSideOf(x.t)||matSideOf(x.t)===sd)).map(x=>'□ '+(sd?matForSide(x.t):x.t));
   if(!miss.length)return '';
   const bank=miss.some(x=>/按揭|供款|流水|收款账户|查询表|首付/.test(x));
   const nm=sd?String((sd==='o'?d.from:d.to)||'').trim():daiWho(d)==='未填姓名'?'':daiWho(d);
@@ -6344,15 +6413,15 @@ function daiHTML(d){
   const stepRow=(k,cur)=>{const x=st[k]||{},on=!x.done&&cur.includes(k),sn=x.done?'':schNote(sch,k,x,'d'),n=[sn,sale?flNote(k,fl,mo,false):'',sale?daiTheirs(d,k):''].filter(Boolean).join(' · ');
     return stepHTML(k,x,{on,n,sn,id:d.id,attr:'data-dstep',act:'dai',wait:!x.done&&wait(k)})};
   const steps=(sale&&mo.price?`<p class="note" style="margin:0">${esc(['成交价 '+wanT(mo.price),mo.dep?'定金 '+wanT(mo.dep):'',fl.loan&&mo.loan?'贷款 '+wanT(mo.loan):'',flFirstTxt(fl,mo)].filter(Boolean).join('，'))}</p>${flWarn(fl,mo).map(w=>`<p class="note" style="margin:0;color:var(--warn)">${esc(w)}</p>`).join('')}`:'')+schHead(sch)+daiSteps(d).map(k=>stepRow(k,curs)).join('')+(daiCourt(d).length?`<p class="note" style="margin:10px 0 0"><b>诉讼</b>（和上面的工作同步进行）</p>`+daiCourt(d).map(k=>stepRow(k,cn?[cn]:[])).join(''):'');
-  const ed=S.matDel===d.id&&(d.mats||[]).length>0,mats=(d.mats||[]).map((x,i)=>`<div class="mrow"><button class="btn txt mat" data-act="dai-mat" data-i="${i}" data-id="${esc(d.id)}" aria-pressed="${x.ok?'true':'false'}"><span class="ck${x.ok?' on':''}">${x.ok?'✓':''}</span><span>${esc(x.t)}</span></button>${ed?`<button class="chip del" data-act="dai-mdel" data-i="${i}" data-id="${esc(d.id)}" aria-label="删掉${esc(x.t)}">删</button>`:''}</div>`).join('');
-  const got=(d.mats||[]).filter(x=>x.ok).length,tot=(d.mats||[]).length;
+  const ed=S.matDel===d.id&&(d.mats||[]).length>0,mats=(d.mats||[]).map((x,i)=>`<div class="mrow"><span style="flex:1;min-width:0;padding:6px 0;line-height:1.4">${i+1}. ${esc(x.t)}</span>${ed?`<button class="chip del" data-act="dai-mdel" data-i="${i}" data-id="${esc(d.id)}" aria-label="删掉${esc(x.t)}">删</button>`:''}</div>`).join('');
+  const tot=(d.mats||[]).length;
   const logs=(d.logs||[]).slice(0,8).map(l=>`<div class="m" style="font-size:var(--f5)">${esc(fmtTs(l.ts))} ${esc(l.t)}</div>`).join('');
   return `<div class="sh-head"><div><h3>${esc(daiWho(d))} · ${esc(daiType(d))}</h3><p>${esc([d.town,d.addr,d.status].filter(Boolean).join(' · '))}</p></div></div>
   ${whoList(people,ctb)}${tagLine(facts,'情况')}${d.note?tagLine([d.note],'备注'):''}
   <div class="sec"><b>办理进度${nx||cn?'':' · 全部完成'}</b>${daiSpan(d)&&(nx||cn)?`<p class="note">${esc(daiSpanTxt(d))}。${esc(daiEta(d))}。</p>`:''}${daiWJ(d)?'<p class="note">各镇街做法不一、政策常有调整，每一步先跟镇街和登记中心确认。小产权房、占用基本农田或生态红线的建筑不能登记，开单前先确认。</p>':''}${daiRBRiver(d)?'<p class="note">顺德《围内河涌管理实施办法》：主干河涌按堤脚线（或最高控制水位岸线、护岸顶边线）后退 10 米、支干河涌和支涌后退 5 米划为管理范围；范围内已建成的合法房屋不能单独在原址重建、改建、扩建，由镇街按河段统筹处置，方案报区水利部门同意后实施，鉴定为危房的优先安置。原址重建还是安置，以镇街方案为准，不要先答应客户。</p>':daiRB(d)?'<p class="note">先批后建：'+(daiRBTown(d)?'按区自然资源部门要求办好规划许可等手续':'拿到宅基地批准书和乡村建设规划许可证')+'才能拆旧动工，没批先拆会被当成违法建设。各镇街做法不一，每步先确认。'+(daiRBTown(d)?'':'城镇户口继承的村里老屋，一般只能修缮、不能整体拆了重建；一户多处宅基地的，一般只允许翻建一处。')+'</p>':''}${daiPayOK(d.type)&&daiOpen(d)?`<div class="acts mact"><button class="qb" data-act="flp" data-id="${esc(d.id)}">粘贴一段文字自动填</button></div>`:''}${steps}<div class="acts"><button class="btn pri" data-act="dai-prog-copy" data-id="${esc(d.id)}">复制进度消息给客户</button></div></div>
-  <div class="sec"><b class="bh">材料 · 已收 ${got}/${tot}${tot?`<button data-act="dai-medit" data-id="${esc(d.id)}" aria-pressed="${ed}">${ed?'删好了':'删几项'}</button>`:''}</b><p class="note">常用材料，以登记中心${daiPayOK(d.type)&&daiPay(d)!=='全款'?'和银行':''}当天要求为准。点一下打勾。</p><div class="mats">${mats}</div>
+  <div class="sec"><b class="bh">材料清单 · ${tot} 项${tot?`<button data-act="dai-medit" data-id="${esc(d.id)}" aria-pressed="${ed}">${ed?'删好了':'删几项'}</button>`:''}</b><p class="note">客户自己准备，你复制清单发过去提醒就行。以登记中心${daiPayOK(d.type)&&daiPay(d)!=='全款'?'和银行':''}当天要求为准。</p><div class="mats">${mats}</div>
     <div class="fgrid" style="grid-template-columns:1fr auto;align-items:end"><label class="fld" for="d_madd"><span>加一项材料</span><input id="d_madd" type="text" placeholder="如 村委证明"></label><button class="btn" data-act="dai-madd" data-id="${esc(d.id)}">加上</button></div>
-    ${daiPayOK(d.type)?(L=>L.length?`<div class="acts">${L.map(x=>`<button class="btn" data-act="dai-mat-copy" data-side="${x}" data-id="${esc(d.id)}">复制还缺的材料给${x==='b'?'买方':'卖方'}</button>`).join('')}</div>`:'')((daiSide(d)?[daiSide(d)]:['b','o']).filter(x=>daiMatText(d,x))):got<tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制还缺的材料给客户</button></div>`:''}</div>
+    ${daiPayOK(d.type)?(L=>L.length?`<div class="acts">${L.map(x=>`<button class="btn" data-act="dai-mat-copy" data-side="${x}" data-id="${esc(d.id)}">复制清单，发给${x==='b'?'买方':'卖方'}</button>`).join('')}</div>`:'')((daiSide(d)?[daiSide(d)]:['b','o']).filter(x=>daiMatText(d,x))):tot?`<div class="acts"><button class="btn" data-act="dai-mat-copy" data-id="${esc(d.id)}">复制清单，发给客户</button></div>`:''}</div>
   <div class="sec"><b>代办费</b>${fee>0?`<p class="note">共 ${fee} 元，已收 ${paid} 元，${daiOwe(d)>0?'还差 '+daiOwe(d)+' 元':'已收齐'}。</p>`:'<p class="note">还没填代办费，可以在“编辑”里填。</p>'}
     ${fee>0&&daiOwe(d)>0?`<div class="fgrid" style="grid-template-columns:1fr auto auto;align-items:end"><label class="fld" for="d_pay"><span>这次收了（元）</span><input id="d_pay" type="number" inputmode="decimal" step="any"></label><button class="btn" data-act="dai-pay" data-id="${esc(d.id)}">记收款</button><button class="btn" data-act="dai-payall" data-id="${esc(d.id)}">收齐了</button></div>`:''}</div>
   ${logs?`<div class="sec"><b>记录</b>${logs}</div>`:''}
@@ -7473,18 +7542,18 @@ function daiAct(a,id,el){
   else if(a==='dai-edit'){S.sheet={type:'daiForm',id,back:S.sheet&&S.sheet.back};S.resetTop=true;renderSheet(true);daiFormSync()}
   else if(a==='dai-done'||a==='dai-undo'){
     const k=el.dataset.k;
-    if(a==='dai-undo'&&k==='收齐材料'&&daiSteps(d).slice(1).some(j=>(daiSt(d)[j]||{}).done)){toast('后面的步骤已经办了，材料算收齐；还差的在下面材料清单里看');return}
+    if(a==='dai-undo'&&k==='收齐材料'&&daiSteps(d).slice(1).some(j=>(daiSt(d)[j]||{}).done)){toast('后面的步骤已经办了，这一步算完成；清单随时可以在下面复制');return}
     const st={...daiSt(d)};st[k]={...(st[k]||{}),done:a==='dai-done'?todayStr():''};
-    const o={...d,st,logs:log(a==='dai-done'?k+' 完成':'撤销 '+k)};
+    const o={...d,st,logs:log(a==='dai-done'?stepNm(k)+' 完成':'撤销 '+stepNm(k))};
     if(a==='dai-done'&&!daiNext(o)&&!daiCourtNext(o))o.status='已办完';
     if(a==='dai-undo'&&d.status==='已办完')o.status='进行中';
     put(o);
     const lp=o.pid&&S.items.get(o.pid);if(lp&&!lp.deleted&&lp.prog&&FL_SHARED.includes(k)&&progSteps(lp).includes(k))progSet(lp,k,a==='dai-done'?todayStr():'','（代办单同步）');
     re();
-    if(a==='dai-done')toast(daiNext(o)||daiCourtNext(o)?'已完成：'+k+'。给下一步选个预计日期，到时会提醒你':'手续都办完了'+(daiOwe(o)>0?'，代办费还差 '+daiOwe(o)+' 元':''));
+    if(a==='dai-done')toast(daiNext(o)||daiCourtNext(o)?'已完成：'+stepNm(k)+'。给下一步选个预计日期，到时会提醒你':'手续都办完了'+(daiOwe(o)>0?'，代办费还差 '+daiOwe(o)+' 元':''));
   }
   else if(a==='dai-prog-copy')copyOut(daiProgText(d),'已复制，可以粘贴到微信');
-  else if(a==='dai-mat-copy'){const sd=el.dataset.side||'',t=daiMatText(d,sd);if(t)copyOut(t,'已复制'+(sd==='o'?'卖方':sd==='b'?'买方':'')+'还缺的材料，可以粘贴到微信')}
+  else if(a==='dai-mat-copy'){const sd=el.dataset.side||'',t=daiMatText(d,sd);if(t)copyOut(t,'已复制'+(sd==='o'?'卖方':sd==='b'?'买方':'')+'材料清单，可以粘贴到微信')}
   else if(a==='dai-mat'){const i=Number(el.dataset.i),m=(d.mats||[]).map((x,j)=>j===i?{...x,ok:!x.ok}:x);put({...d,mats:m},{keep:true});renderSheet(true)}
   else if(a==='dai-medit'){S.matDel=S.matDel===d.id?'':d.id;renderSheet(true)}
   else if(a==='dai-mdel'){const i=Number(el.dataset.i);put({...d,mats:(d.mats||[]).filter((x,j)=>j!==i)},{keep:true});renderSheet(true)}
@@ -7539,7 +7608,7 @@ function render(){
   syncFltInputs();
   $('#fpanel').hidden=!(S.tab==='props'&&S.fopen&&!searching);
   document.querySelector('nav').hidden=S.viewer;
-  const due=S.viewer?0:(ON('dai')?daiToday():0)+dueItems().length+props().filter(p=>inProg(p)&&p.next&&diffDays(p.next)<=0).length+apptGroups(openAppts().filter(x=>diffDays(x.a.date)<=0)).length;
+  const due=S.viewer?0:(ON('dai')?daiToday():0)+dueItems().length+props().filter(p=>{if(!inProg(p))return false;if(p.next&&diffDays(p.next)<=0)return true;const d=progDai(p);return !!d&&daiSoon(d,0)}).length+apptGroups(openAppts().filter(x=>diffDays(x.a.date)<=0)).length;
   if(S.tab!=='props'||S.viewer)S.sel=null;
   $('#nav').className='in'+(S.sel?' selbar':'');
   $('#nav').innerHTML=S.viewer?'':S.sel?`<span>已选 ${S.sel.size} 套</span><button class="btn" data-act="sel-off">取消</button><button class="btn" data-act="sel-more">更多</button><button class="btn pri" data-act="sel-copy">复制清单</button>`:navTabs().map(k=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}" aria-label="${TITLES[k]}">${NAV_ICON[k]||''}<span>${TITLES[k]}</span>${k==='todo'&&due?`<i>${due}</i>`:''}</button>`).join('');
@@ -7578,7 +7647,7 @@ function exportP(){
   download('房源表_'+stamp()+'.csv',csv(props(),[['name','小区'],['addr','楼栋房号'],['deal','类型'],['cat','分类'],['useNow','现状用途'],['status','状态'],['district','区域'],['rooms','房'],[r=>hbOf(r).h||'','厅'],[r=>hbOf(r).b||'','卫'],[r=>unitsTotal(r)||'','总套数'],['u0','单间'],['u1','1房1厅'],['u2','2房1厅'],['u3','3房1厅'],['shops','铺位'],['lift','电梯'],['area','面积㎡'],['land','占地面积㎡'],['landType','土地性质'],['restrict','买家资格限制'],['village','所属村居'],['height','层高米'],['power','配电千瓦'],['far','容积率'],['rent','现有月租元'],[r=>tagsOf(r).join(' '),'卖点标签'],[yieldTxt,'年回报'],['price','价格(万或元/月)'],['floor','楼层'],['orient','朝向'],['deco','装修'],['year','建成年份'],['key','钥匙'],['keyCode','密码/钥匙存放'],['auth','委托方式'],['expire','委托到期'],['owner','业主'],['ownerPhone','业主电话'],['contact','联系人'],['contactPhone','联系人电话'],['ownerRole','对方身份'],['coOwner','共有人'],['garden','花园面积'],['buyPrice','发票价万'],['loan','原付款按揭'],['bank','按揭银行'],['loanAmt','供楼余额万'],['redeem','赎契能力'],['certDate','出证日期'],['over2','满2年'],['only5','五年唯一'],['tax','付税方式'],['inclFee','含收楼费用'],['inclFurn','含装修家私'],['furn','家私电器'],['decoNote','装修情况'],['handover','交楼时间'],['freeRent','免租期'],['deposit','按金'],['mgmt','管理费是否含'],['mgmtFee','管理费元'],['escal','租金递增'],['fee','中介服务费'],['hukou','户口'],['lease','租约情况'],['mood','业主心态'],['floorPrice','底价'],['reason','原因'],['next','下次跟进'],[lastLog,'最近跟进'],['note','备注']]));
 }
 function exportC(){
-  download('客户表_'+stamp()+'.csv',csv(clients(),[['name','称呼'],['phone','电话'],['deal','需求'],['stage','意向等级'],['purpose','用途'],['cat','意向分类'],['pay','付款方式'],['timeline','多久内定'],[r=>tagsOf(r).join(' '),'必须满足'],['must','其他硬性要求'],['avoid','明确不要'],['decider','谁拍板'],['now','目前情况'],['cVillage','户籍村居'],['oneHouse','一户一宅资格'],['bmin','预算下限'],['bmax','预算上限'],['districts','意向区域'],['rooms','最少几房'],['amin','建筑面积下限'],['amax','建筑面积上限'],['lmin','占地面积下限'],['lmax','占地面积上限'],['source','来源'],['next','下次跟进'],[lastLog,'最近跟进'],['note','备注']]));
+  download('客户表_'+stamp()+'.csv',csv(clients(),[['name','称呼'],['phone','电话'],['deal','需求'],['stage','意向等级'],['purpose','用途'],['cat','意向分类'],['pay','付款方式'],['timeline','多久内定'],[r=>tagsOf(r).join(' '),'必须满足'],['must','其他硬性要求'],['avoid','明确不要'],['decider','谁拍板'],['now','目前情况'],['cVillage','户籍村居'],['oneHouse','一户一宅资格'],['bmin','预算下限'],['bmax','预算上限'],[uTxt,'单价要求'],['districts','意向区域'],['rooms','最少几房'],['amin','建筑面积下限'],['amax','建筑面积上限'],['lmin','占地面积下限'],['lmax','占地面积上限'],['source','来源'],['next','下次跟进'],[lastLog,'最近跟进'],['note','备注']]));
 }
 function sampleData(){
   const t=Date.now(),mk=o=>({sample:true,logs:[],next:'',created:t,updated:t,note:'示例数据',shared:'是',...o});
@@ -7826,7 +7895,7 @@ const REG_KEYS=['lease','ownerRole','coOwner','garden','src','buyPrice','bank','
 const keyLines=(defs,ks)=>ks.map(k=>{const f=defs.find(d=>d.k===k);return `"${k}": ${f.l}${f.u?'（'+(defs===CF?'买房单位万元，租房单位元/月':'出售单位万元，出租单位元/月')+'）':''}${f.t==='sel'?'，只能是：'+f.o.filter(Boolean).map(x=>(f.ot&&f.ot[x])?x+'（'+f.ot[x]+'）':x).join('、'):f.t==='num'?'，只填数字':f.t==='date'?'，格式 YYYY-MM-DD':''}`}).join('\n');
 /* Facts about the building itself that a note can also correct; each only where the listing form shows that field. */
 const UPD_FACTS=['lift','floor','orient','year','land'];
-const UPD_KEYS={p:['useNow','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS,UPD_FACTS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax']};
+const UPD_KEYS={p:['useNow','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','premium','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS,UPD_FACTS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax','umax','uno','uprem','uland']};
 function updPrompt(o,text){
   const defs=o.kind==='p'?PF:CF;
   const lines=keyLines(defs,UPD_KEYS[o.kind]);
@@ -8561,9 +8630,9 @@ document.addEventListener('change',e=>{
   if(S.sheet&&S.sheet.type==='loan'){updateLoan();return}
   if(S.sheet&&S.sheet.type==='route'){updateRoute();return}
   if(t.id==='d_type'||t.id==='d_side'||t.id==='d_pay'||t.id==='d_debt'){daiFormSync();return}
-  if(t.dataset&&t.dataset.dstep){const d=S.items.get(t.dataset.id);if(d){const k=t.dataset.dstep,st0=daiSt(d);let st={...st0};st[k]=planSet(st[k]||{},t.value,t.dataset.end==='1');if(k==='缴税和过户'&&daiSteps(d).includes(FL_JG))st=flJgFollow(st,(st0[k]||{}).plan);put({...d,st});renderSheet(true);render()}return}
+  if(t.dataset&&t.dataset.dstep){const d=S.items.get(t.dataset.id);if(d){const k=t.dataset.dstep,st0=daiSt(d);let st={...st0};st[k]=planSet(st[k]||{},t.value,t.dataset.end==='1');if(k==='缴税和过户'&&daiSteps(d).includes(FL_JG))st=flJgFollow(st,(st0[k]||{}).plan);put({...d,st});planSync(d.id,st0,st);renderSheet(true);render()}return}
   if(t.dataset&&t.dataset.pm){const p=S.items.get(t.dataset.id);if(p&&p.prog){const v=t.value.trim(),n=Number(v);progSave(p,null,{m:{...(p.prog.m||{}),[t.dataset.pm]:v&&n>0?n:''}});daiFlowSync(daiOfP(p),S.items.get(p.id))}return}
-  if(t.dataset&&t.dataset.prog){const p=S.items.get(t.dataset.id);if(p){const k=t.dataset.prog,s0=progOf(p);let s2={...s0};s2[k]=planSet(s2[k]||{},t.value,t.dataset.end==='1');if(k==='缴税和过户'&&progSteps(p).includes(FL_JG))s2=flJgFollow(s2,(s0[k]||{}).plan);progSave(p,s2)}return}
+  if(t.dataset&&t.dataset.prog){const p=S.items.get(t.dataset.id);if(p){const k=t.dataset.prog,s0=progOf(p);let s2={...s0};s2[k]=planSet(s2[k]||{},t.value,t.dataset.end==='1');if(k==='缴税和过户'&&progSteps(p).includes(FL_JG))s2=flJgFollow(s2,(s0[k]||{}).plan);planSync(p.id,s0,s2);progSave(p,s2)}return}
   if(t.dataset&&t.dataset.plan){const c=S.items.get(t.dataset.id);if(c){if(S.wait){toast('正在同步云端数据，请稍等几秒再操作');render();return}put({...c,plan:{...(c.plan||{}),[t.dataset.plan]:t.value||'none'}});render()}return}
   if(t.dataset&&t.dataset.cfg){const k=t.dataset.cfg,v=t.dataset.v,on=k==='off'?!t.checked:!t.checked;S.cfg[k]=S.cfg[k].filter(x=>x!==v).concat(on?[v]:[]);saveCfg();render();renderSheet(true);return}
   if(t.id==='tp_other'){S.tplOther=t.value;renderSheet(true);return}
