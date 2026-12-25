@@ -53,6 +53,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:var(--f4)/1.5 var(--font);-webkit-text-size-adjust:100%;font-variant-numeric:tabular-nums}
+/* The Claude app can set its own size on body (23px with iPhone larger text, seen 2026-12-25). Text without a size of its own takes it from here instead. */
+body>*{font-size:var(--f4)}
 body.lock{overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -6242,7 +6244,7 @@ function settingsHTML(){
     <div><button class="btn" data-act="phrases-save">保存常用语</button></div></div>
   <div class="sec"><b>回收站${tr.length?'（'+tr.length+'）':''}</b>${tr.length?`<div>${tr.map(o=>`<div class="log"><div>${esc(o.name)}${o.kind==='p'&&o.addr?' '+esc(o.addr):''}<small> · ${o.kind==='p'?'房源':'客户'} · 还剩 ${Math.max(0,KEEP_DAYS-Math.floor((Date.now()-o.deleted)/864e5))} 天</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="restore" data-id="${esc(o.id)}">恢复</button><button class="btn danger" data-act="purge" data-id="${esc(o.id)}">${S.confirmDel===o.id?'再点一次确认':'彻底删除'}</button></div></div>`).join('')}</div>`:`<p class="note">删除的房源和客户会在这里保留 ${KEEP_DAYS} 天，期间可以恢复。</p>`}</div>
   ${hasSample?'<div class="sec"><b>示例</b><div><button class="btn danger" data-act="clear-sample">清除示例数据</button></div></div>':live().length?'':'<div class="sec"><b>示例</b><div><button class="btn" data-act="sample">载入示例数据</button></div></div>'}
-  <p class="note">显示：${S.textZoomFixed?'这里的字被放大了 '+Math.round((S.textZoom-1)*100)+'%，已经还原成正常字号':'字号正常'}（宽 ${Math.round(innerWidth)}）</p>
+  <p class="note">显示：${S.textZoomFixed?'这里的字被放大了 '+Math.round((S.textZoom-1)*100)+'%，已经还原成正常字号':'字号正常'}${bodyPx()}（宽 ${Math.round(innerWidth)}）</p>
   <div class="foot"><button class="btn" data-act="close">关闭</button></div>`;
 }
 const secKey=b=>b.textContent.replace(/（.*$/,'').trim();
@@ -8903,6 +8905,8 @@ function fixTextZoom(){
     if(r>1.06&&r<2){document.documentElement.style.zoom=String(1/r);S.textZoomFixed=true}
   }catch(e){}
 }
+/* Says so in 设置 when the host app has changed the default size (body>* in the CSS puts it back). */
+function bodyPx(){const n=parseFloat(getComputedStyle(document.body).fontSize);return n&&Math.abs(n-15)>.5?`；默认字号被改成 ${Math.round(n*10)/10}，已经换回 15`:''}
 async function boot(){
   fixTextZoom();
   const hasClaude=!!(window.claude&&window.claude.use);
