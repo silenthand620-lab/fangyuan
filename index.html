@@ -2065,6 +2065,8 @@ function flpMents(t){
   return out.sort((a,b)=>a.s-b.s);
 }
 function flpMoney(t){
+  /* 首付15%30万: the amount is the 30, not the 15 of the share. */
+  t=String(t||'').replace(/((?:首付|首期)款?)\s*[:：]?\s*\d+(?:\.\d+)?\s*(?:%|％|成|个点)[，,\s（(]*/g,'$1');
   const out={m:{}},F=FLP_F,N=FLP_N,grab=(src,f)=>{const re=new RegExp(src,'g');let m;while((m=re.exec(t))){if(!m[0])break;f(m)}};
   grab('(?:成交总价|成交价|合同价|总价|售价|成交|卖了?)'+F+N,m=>{const v=flpW(m[1],m[2]);if(v)out.m.price=v});
   grab(N+'\\s*(?:成交|签约|卖)',m=>{if(!out.m.price&&!/定金|订金|首期|首付|贷|按揭|还|欠/.test(t.slice(Math.max(0,m.index-4),m.index))){const v=flpW(m[1],m[2]);if(v)out.m.price=v}});
@@ -3287,14 +3289,16 @@ function peerDiff(p){
 }
 const diffFact=x=>x?x.t+'你手上价格最接近的另一套'+x.cat+'是'+x.peer+'万，这套'+(x.d>0?'贵':'便宜')+Math.abs(x.d)+'万'+(x.mine.length?'；这套强在：'+x.mine.join('、'):'')+(x.theirs.length?'；那套强在：'+x.theirs.join('、'):''):'';
 const diffLine=x=>!x?'':'同在'+x.t+'，我手上另一套'+x.cat+x.peer+'万，这套'+(x.d>0?'贵'+Math.abs(x.d)+'万，贵在'+x.mine.join('、')+'。':'便宜'+Math.abs(x.d)+'万'+(x.theirs.length?'，那套'+x.theirs.join('、'):'')+(x.mine.length?'；这套'+x.mine.join('、'):'')+'。');
-/* What the price means month to month for a buyer with a mortgage: 30% down, the usual term and rate for this kind of property. "Every day about 200" is a number people repeat. */
+/* What the price means month to month for a buyer with a mortgage: the usual down payment (r in LOAN_KIND: 15% for a home, 30% for 商业 and 厂房), term and rate for this kind of property. "Every day about 200" is a number people repeat. */
 function payFact(p){
   if(!loanable(p)||!Number(p.price)||p.tradeMode==='股权转让')return null;
   const kd=loanKind(p),K=LOAN_KIND[kd];if(!K)return null;
   const P=Number(p.price)*1e4,L=Math.floor(P*(1-K.r/100)/1000)*1000,rt=ratesOf(kd,K.y),M=rt.map(r=>instal(L,r,K.y*12));
-  return {down:Math.round((P-L)/1e4),m:spanTxt(...M.map(x=>(Math.round(x/10)*10).toLocaleString()),''),day:spanTxt(...M.map(x=>Math.round(x/30)),''),rate:spanTxt(...rt,''),y:K.y};
+  return {r:K.r,down:Math.round((P-L)/1e4),m:spanTxt(...M.map(x=>(Math.round(x/10)*10).toLocaleString()),''),day:spanTxt(...M.map(x=>Math.round(x/30)),''),rate:spanTxt(...rt,''),y:K.y};
 }
-const payLine=x=>x?'按揭的话，首付三成约'+x.down+'万，月供约'+x.m+'元，折合每天约'+x.day+'元（按'+x.y+'年、利率'+x.rate+'%估算，以银行审批为准）。':'';
+/* 首付三成约30万 / 首付15%约15万: the same words wherever the figure is given. */
+const downTxt=x=>(x.r===30?'首付三成':'首付'+x.r+'%')+'约'+x.down+'万';
+const payLine=x=>x?'按揭的话，'+downTxt(x)+'，月供约'+x.m+'元，折合每天约'+x.day+'元（按'+x.y+'年、利率'+x.rate+'%估算，以银行审批为准）。':'';
 /* Things a video can prove on the spot (a tape on the road, the compass on the sill): "量给你看" is believed where "很宽" is not. */
 function proofShots(p,extra){
   const x=String(extra||p.promoExtra||''),o=[];
@@ -3503,7 +3507,7 @@ function promoPrompt(p,kind,extra){
   if(kind==='sold')return soldPrompt(p);
   extra=sellerSafe(extra);
   const bd=buildable({...p,promoExtra:extra||p.promoExtra});
-  const facts=[['类型',p.deal],['分类',catTxt(p)+(p.cat==='公寓'?'（商业性质）':'')],['小区/项目',ESTATE.includes(p.cat)?p.name:''],['区域',p.district],['户型',roomTxt(p)],['总套数',unitsTotal(p)?unitsTotal(p)+'套':''],['房型配比',asRentBld(p)?[['单间',p.u0],['一房一厅',p.u1],['两房一厅',p.u2],['三房一厅',p.u3]].filter(x=>Number(x[1])>0).map((x,i)=>(i?'':mixPart(p))+x[0]+x[1]+'套').join('、'):''],['铺位',p.shops?p.shops+'个':''],['套型构成',p.cat==='出租屋'?'':unitMix(p)],['电梯',liftOf(p)],['建筑面积',p.area&&p.cat!=='出租屋'?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],[isRent(p)?'租金':'总价',has(p.price)?priceTxt(p):''],['单价',asRentBld(p)&&!isRent(p)?'':unitPrice(p)],['折合每套',asRentBld(p)&&!isRent(p)&&has(p.price)&&unitsTotal(p)?'约'+(Math.round(p.price/unitsTotal(p)*10)/10)+'万':''],['交易方式',INCOME.includes(p.cat)&&!isRent(p)?p.tradeMode:''],['折合建筑面积单价',HOUSE.includes(p.cat)&&!isRent(p)&&Number(p.area)&&Number(p.price)?Math.round(p.price*1e4/Number(p.area)).toLocaleString()+'元/㎡':''],[floorLabel(p.cat),p.cat==='出租屋'?'':p.floor],['朝向',p.orient],['装修',NODECO.includes(p.cat)||p.cat==='出租屋'?'':p.deco==='简装'?'简装（别写“简装”二字，可以写留着空间按自己喜好装，不说能直接入住）':p.deco],['建成年份',p.year],['土地性质',clientLand(p)||p.landType],['买家资格限制',limitOf(p)==='不限'?'':(LIMIT_SHORT[limitOf(p)]||limitOf(p))],['层高',p.height?p.height+'米':''],['配电',p.power?p.power+'千瓦':''],['容积率',p.far],['卖点标签',tagsOf(p).filter(t=>!taxTagOff(p,t)&&t!=='包补地价'&&t!=='可补地价').join('、')],['付税方式',asRentBld(p)&&SALE(p)&&p.tax==='各付各税'?'各付各税（买方只交契税）':''],['现有月租金',p.rent?p.rent+'元':''],['租约情况',LETTABLE(p.cat)&&!isRent(p)?sellerSafe(p.lease):''],['可报建面积',bd?bd+'方':''],['按可报建面积折算',bd&&has(p.price)&&!isRent(p)?'约'+Math.round(p.price*1e4/bd).toLocaleString()+'元/方':''],['每套平均月租',p.cat==='出租屋'&&isRent(p)&&has(p.price)&&unitsTotal(p)?'约'+Math.round(p.price/unitsTotal(p)).toLocaleString()+'元':''],['交楼',INCOME.includes(p.cat)?p.handover:/随时|现楼/.test(String(p.handover||''))?'随时':''],['免租期',isRent(p)?p.freeRent:''],['按金',isRent(p)?p.deposit:''],['租金递增',isRent(p)?p.escal:''],['房屋细节',promoNote(p)],['可以坦白的不足',kind==='canva'?'':flawsOf(p)],['看过的客户喜欢',kind==='canva'?'':buyerLikes(p)],['同镇对比（你自己手上的房源）',kind==='canva'?'':anchorFact(peerAnchor(p))],['和最接近的一套比',kind==='canva'?'':diffFact(peerDiff(p))],['首付月供估算',payFact(p)?'首付三成约'+payFact(p).down+'万，'+payFact(p).y+'年月供约'+payFact(p).m+'元，折合每天约'+payFact(p).day+'元（利率'+payFact(p).rate+'%，写进文案时注明以银行审批为准）':''],['你的一句话介绍（'+(kind==='moments'?'原样带上，放最后作落款':kind==='reply'?'结尾原样带上':'原样带上，放在结尾那个问题前面')+'）',kind==='canva'?'':mySig()],['经纪人自己觉得最值的一点',extraTagged(p,'最值').join('；')],['最近调价',p.lastPrice&&p.lastPrice.to<p.lastPrice.from&&Date.now()-p.lastPrice.ts<30*864e5?'从'+p.lastPrice.from+'调到'+p.lastPrice.to+(isRent(p)?'元/月':'万'):'']].filter(x=>has(x[1])).map(x=>x[0]+'：'+x[1]).join('\n');
+  const facts=[['类型',p.deal],['分类',catTxt(p)+(p.cat==='公寓'?'（商业性质）':'')],['小区/项目',ESTATE.includes(p.cat)?p.name:''],['区域',p.district],['户型',roomTxt(p)],['总套数',unitsTotal(p)?unitsTotal(p)+'套':''],['房型配比',asRentBld(p)?[['单间',p.u0],['一房一厅',p.u1],['两房一厅',p.u2],['三房一厅',p.u3]].filter(x=>Number(x[1])>0).map((x,i)=>(i?'':mixPart(p))+x[0]+x[1]+'套').join('、'):''],['铺位',p.shops?p.shops+'个':''],['套型构成',p.cat==='出租屋'?'':unitMix(p)],['电梯',liftOf(p)],['建筑面积',p.area&&p.cat!=='出租屋'?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],[isRent(p)?'租金':'总价',has(p.price)?priceTxt(p):''],['单价',asRentBld(p)&&!isRent(p)?'':unitPrice(p)],['折合每套',asRentBld(p)&&!isRent(p)&&has(p.price)&&unitsTotal(p)?'约'+(Math.round(p.price/unitsTotal(p)*10)/10)+'万':''],['交易方式',INCOME.includes(p.cat)&&!isRent(p)?p.tradeMode:''],['折合建筑面积单价',HOUSE.includes(p.cat)&&!isRent(p)&&Number(p.area)&&Number(p.price)?Math.round(p.price*1e4/Number(p.area)).toLocaleString()+'元/㎡':''],[floorLabel(p.cat),p.cat==='出租屋'?'':p.floor],['朝向',p.orient],['装修',NODECO.includes(p.cat)||p.cat==='出租屋'?'':p.deco==='简装'?'简装（别写“简装”二字，可以写留着空间按自己喜好装，不说能直接入住）':p.deco],['建成年份',p.year],['土地性质',clientLand(p)||p.landType],['买家资格限制',limitOf(p)==='不限'?'':(LIMIT_SHORT[limitOf(p)]||limitOf(p))],['层高',p.height?p.height+'米':''],['配电',p.power?p.power+'千瓦':''],['容积率',p.far],['卖点标签',tagsOf(p).filter(t=>!taxTagOff(p,t)&&t!=='包补地价'&&t!=='可补地价').join('、')],['付税方式',asRentBld(p)&&SALE(p)&&p.tax==='各付各税'?'各付各税（买方只交契税）':''],['现有月租金',p.rent?p.rent+'元':''],['租约情况',LETTABLE(p.cat)&&!isRent(p)?sellerSafe(p.lease):''],['可报建面积',bd?bd+'方':''],['按可报建面积折算',bd&&has(p.price)&&!isRent(p)?'约'+Math.round(p.price*1e4/bd).toLocaleString()+'元/方':''],['每套平均月租',p.cat==='出租屋'&&isRent(p)&&has(p.price)&&unitsTotal(p)?'约'+Math.round(p.price/unitsTotal(p)).toLocaleString()+'元':''],['交楼',INCOME.includes(p.cat)?p.handover:/随时|现楼/.test(String(p.handover||''))?'随时':''],['免租期',isRent(p)?p.freeRent:''],['按金',isRent(p)?p.deposit:''],['租金递增',isRent(p)?p.escal:''],['房屋细节',promoNote(p)],['可以坦白的不足',kind==='canva'?'':flawsOf(p)],['看过的客户喜欢',kind==='canva'?'':buyerLikes(p)],['同镇对比（你自己手上的房源）',kind==='canva'?'':anchorFact(peerAnchor(p))],['和最接近的一套比',kind==='canva'?'':diffFact(peerDiff(p))],['首付月供估算',payFact(p)?downTxt(payFact(p))+'，'+payFact(p).y+'年月供约'+payFact(p).m+'元，折合每天约'+payFact(p).day+'元（利率'+payFact(p).rate+'%，写进文案时注明以银行审批为准）':''],['你的一句话介绍（'+(kind==='moments'?'原样带上，放最后作落款':kind==='reply'?'结尾原样带上':'原样带上，放在结尾那个问题前面')+'）',kind==='canva'?'':mySig()],['经纪人自己觉得最值的一点',extraTagged(p,'最值').join('；')],['最近调价',p.lastPrice&&p.lastPrice.to<p.lastPrice.from&&Date.now()-p.lastPrice.ts<30*864e5?'从'+p.lastPrice.from+'调到'+p.lastPrice.to+(isRent(p)?'元/月':'万'):'']].filter(x=>has(x[1])).map(x=>x[0]+'：'+x[1]).join('\n');
   const vf=kind==='diary'&&ON('views')?viewsFor(p):[];
   const fb=vf.length?'\n\n带看时客户的真实反馈（只能如实转述，不要夸大）：\n'+[splitPts(vf.map(v=>v.like))?'认可：'+splitPts(vf.map(v=>v.like)).replace(/（\d+次）/g,''):''].filter(Boolean).join('\n'):'';
   const rq=kind==='reply'?cleanQ(p._rq):'';
@@ -4439,7 +4443,7 @@ function socList(fit){
   return f.sort(byUpdated).slice(0,3);
 }
 function socFacts(p,i){
-  const pay=payFact(p),rows=[['物业类型',catTxt(p)],['区域',town(p)],['总价',priceTxt(p)],['总套数',asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':''],['建筑面积',p.area&&!asRentBld(p)?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],['现月租金',p.rent?Number(p.rent).toLocaleString()+'元（以实际租约为准）':''],['按揭估算',pay?'首付三成约'+pay.down+'万，月供约'+pay.m+'元（按'+pay.y+'年、利率'+pay.rate+'%估算，以银行审批为准）':''],['能否入车',CAR_CATS.includes(p.cat)?carOf(p):''],['买家资格',limitOf(p)==='不限'?'':LIMIT_SHORT[limitOf(p)]||limitOf(p)]].filter(x=>has(x[1]));
+  const pay=payFact(p),rows=[['物业类型',catTxt(p)],['区域',town(p)],['总价',priceTxt(p)],['总套数',asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':''],['建筑面积',p.area&&!asRentBld(p)?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],['现月租金',p.rent?Number(p.rent).toLocaleString()+'元（以实际租约为准）':''],['按揭估算',pay?downTxt(pay)+'，月供约'+pay.m+'元（按'+pay.y+'年、利率'+pay.rate+'%估算，以银行审批为准）':''],['能否入车',CAR_CATS.includes(p.cat)?carOf(p):''],['买家资格',limitOf(p)==='不限'?'':LIMIT_SHORT[limitOf(p)]||limitOf(p)]].filter(x=>has(x[1]));
   return String.fromCharCode(65+i)+'套：\n'+rows.map(x=>'  '+x[0]+'：'+x[1]).join('\n');
 }
 function socTopic(G){
@@ -4470,7 +4474,7 @@ function localSoc(t,list){
   if(t.con)out.push('也有人觉得：'+t.con.replace(/^另一派说：|^也有人说：|^专家提醒：/,'')+'。');
   if(list.length){
     out.push('在顺德想走这条路的，我手上有这几套：');
-    list.forEach((p,i)=>{const pay=payFact(p);out.push(String.fromCharCode(65+i)+'. '+[town(p),catTxt(p),priceTxt(p),asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':'',p.rent?'现月租金'+Number(p.rent).toLocaleString()+'元（以实际租约为准）':'',pay?'按揭月供约'+pay.m+'元（估算，以银行审批为准）':''].filter(Boolean).join('，')+'。')});
+    list.forEach((p,i)=>{const pay=payFact(p);out.push(String.fromCharCode(65+i)+'. '+[town(p),catTxt(p),priceTxt(p),asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':'',p.rent?'现月租金'+Number(p.rent).toLocaleString()+'元（以实际租约为准）':'',pay?'按揭'+downTxt(pay)+'，月供约'+pay.m+'元（估算，以银行审批为准）':''].filter(Boolean).join('，')+'。')});
     out.push('数字都在这里，值不值你自己算。');
   }
   out.push((t.ask||'你怎么看？')+'评论区说说你的选择和原因。');
@@ -4871,10 +4875,12 @@ function loanLeft(t){
   for(const re of LOAN_RE){const m=re.exec(s);if(m&&!/.*(?:客户|买家|买方|租客)(?!.*(?:业主|房东|卖方|卖家))/.test(s.slice(0,m.index).split(/[。；;\n]/).pop()))return {v:m[1],i:m.index+m[0].lastIndexOf(m[1])}}
   return null;
 }
+/* "首付15%约15万", "首付3成大概20万": the share is taken out, so the figure after it still reads as a down payment and not as the price or the budget. */
+const noShare=t=>String(t).replace(/(首付|首期)款?\s*[:：]?\s*\d+(?:\.\d+)?\s*(?:%|％|成|个点)[\s（(]*(?=(?:大概|大约|约|就是|即|是|共|要)?\s*\d+(?:\.\d+)?\s*(?:万|[wW](?![a-zA-Z])))/g,'$1');
 /* A price in 万 for a sale: skips 底价, 发票价, 首付, 欠款, 月租 and the like. */
 function salePriceIn(t,upd){
   /* "出租屋 480万", "带租约 188万", "国有出让 213万" name the house, its state and its land, not a rent or a discount. */
-  let s=String(t).replace(/出租屋|出租楼|收租楼|收租屋|带租约|有租约|租约|租客|(?:国有|集体)?(?:土地)?出让|国有划拨|集体流转/g,x=>'＿'.repeat(x.length));
+  let s=noShare(t).replace(/出租屋|出租楼|收租楼|收租屋|带租约|有租约|租约|租客|(?:国有|集体)?(?:土地)?出让|国有划拨|集体流转/g,x=>'＿'.repeat(x.length));
   /* In a follow-up note ("张小姐出价135万，业主没答应", "隔壁卖了130万") the figures of other people are not this listing's price. */
   if(upd)s=(s.match(/[^，,。；;！!？?\n]+[，,。；;！!？?\n]*/g)||[]).filter(x=>!/客户|买家|买方|出价|还价|出到|给到|预算|隔壁|楼上|楼下|对面|邻居|别人|人家|同小区|同村|评估|核价|成交|卖了|卖出|可以?贷/.test(x)).join('');
   const W='\\s*(\\d+(?:\\.\\d+)?)\\s*(?:万|[wW](?![a-zA-Z]))(?!\\s*(?:\\/|每|一个?)\\s*(?:月|年|平|方|㎡|m))';
@@ -5109,8 +5115,8 @@ function localClient(t,opt){
   }else{
     /* The budget is the figure named as one; a 首付, 月供 or 租金 is not the budget. */
     const W='\\s*(?:万|[wW](?![a-zA-Z]))',skip=/(?:首付|首期|定金|订金|月供|供楼|月租|租金|租|贷款|欠|现金|存款|手头|卖了|卖得)[^\d，,。；;]{0,4}$/;
-    const hits=[...s.matchAll(new RegExp('(\\d+(?:\\.\\d+)?)(?:'+W+')?\\s*(?:-|到|至|~|—)\\s*(\\d+(?:\\.\\d+)?)'+W+'|(\\d+(?:\\.\\d+)?)'+W,'g'))]
-      .map(m=>({m,b:s.slice(Math.max(0,m.index-8),m.index)})).filter(x=>!skip.test(x.b));
+    const w=noShare(s),hits=[...w.matchAll(new RegExp('(\\d+(?:\\.\\d+)?)(?:'+W+')?\\s*(?:-|到|至|~|—)\\s*(\\d+(?:\\.\\d+)?)'+W+'|(\\d+(?:\\.\\d+)?)'+W,'g'))]
+      .map(m=>({m,b:w.slice(Math.max(0,m.index-8),m.index)})).filter(x=>!skip.test(x.b));
     const h=hits.find(x=>/(?:预算|总价|价格|价位|控制在|不超过)[^\d，,。；;]{0,4}$/.test(x.b))||hits[0];
     const isNamed=x=>/(?:预算|总价|价格|价位|控制在|不超过)[^\d，,。；;]{0,4}$/.test(x.b);
     /* "预算230左右", "预算200到250", "总价不超过300": spoken without 万. */
@@ -5937,7 +5943,7 @@ const loanRate=()=>Number(S.cfg.rate)>0?Number(S.cfg.rate):3;
 /* What the banks give, as the user has it (2026-12-25): 公寓、写字楼、商铺 up to 70% over 15 years at most, 3.6% for a loan of 5 years or less and 4.1–4.6% for a longer one; 独立厂房 70–80% over 10 years at most; 商品厂房 70–80% over 10, 15 or 20 years; both 厂房 at 3.1–3.5%.
    s: down payments and terms to choose from, the usual ones first in r and y; say: the rule in words. */
 const LOAN_KIND={
-  home:{ratio:[15,20,25,30,35,40,50,60],years:[30,25,20,15,10,5],r:30,y:30,name:'商业贷款'},
+  home:{ratio:[15,20,25,30,35,40,50,60],years:[30,25,20,15,10,5],r:15,y:30,name:'商业贷款'},
   biz:{ratio:[30,35,40,50,60],years:[15,10,5,3],r:30,y:15,name:'商业用房贷款',say:'公寓、写字楼、商铺最多贷 7 成，最长 15 年；贷 5 年以内和超过 5 年，利率不一样。'},
   f1:{ratio:[20,25,30,35,40,50,60],years:[10,5,3],r:30,y:10,name:'独立厂房贷款',say:'独立厂房可贷 7–8 成，最长 10 年。'},
   f2:{ratio:[20,25,30,35,40,50,60],years:[20,15,10,5],r:30,y:20,name:'商品厂房贷款',say:'商品厂房可贷 7–8 成，分 10 年、15 年、20 年。'}
@@ -5952,9 +5958,11 @@ const rateTxt=(a,b)=>a===b?a+'%':a+'%–'+b+'%';
 /* "5,213–5,391元": two amounts that read the same are written once; the unit is said once. */
 const spanTxt=(a,b,u)=>{const x=String(a),y=String(b);return x===y?x+u:x+'–'+y+u};
 const instal=(L,R,N)=>{const m=R/1200;return m>0?L*m*Math.pow(1+m,N)/(Math.pow(1+m,N)-1):L/N};
+/* What was last chosen for a listing. Until 2026-12-25 a home opened at 30%, and that was kept with it (also when a bank's valuation was entered), so a 30 without own counts as the old default; own marks a 30 chosen since. */
+const loanSaved=p=>{const t={...(p.loanIn||{})};if(loanKind(p)==='home'&&String(t.ratio)==='30'&&!t.own)t.ratio=String(LOAN_KIND.home.r);return t};
 const wanOf=x=>(Math.round(x/100)/100)+'万';
 function loanHTML(p){
-  const kd=loanKind(p),K=LOAN_KIND[kd]||LOAN_KIND.f1,t={...(p.loanIn||{})},vb0=valBankBest(p);if(!t.eval&&vb0)t.eval=String(vb0.v);
+  const kd=loanKind(p),K=LOAN_KIND[kd]||LOAN_KIND.f1,t=loanSaved(p),vb0=valBankBest(p);if(!t.eval&&vb0)t.eval=String(vb0.v);
   if(!K.ratio.includes(Number(t.ratio)))t.ratio=K.r;if(!K.years.includes(Number(t.years)))t.years=K.y;
   const sel=(id,lab,arr,cur,suf)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${arr.map(v=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${v}${suf}</option>`).join('')}</select></label>`;
   const vb=valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v),rt=ratesOf(kd,t.years);
@@ -6016,8 +6024,9 @@ function updateLoan(){
 }
 function saveLoanIn(){
   const p=S.sheet&&S.items.get(S.sheet.id);if(!p||!$('#l_ratio'))return;
-  const K=LOAN_KIND[loanKind(p)]||LOAN_KIND.home,t={ratio:$('#l_ratio').value,years:$('#l_years').value,eval:$('#l_eval').value};
-  if(JSON.stringify(t)!==JSON.stringify(p.loanIn||{ratio:String(K.r),years:String(K.y),eval:''}))put({...p,loanIn:t});
+  const K=LOAN_KIND[loanKind(p)]||LOAN_KIND.home,t={ratio:$('#l_ratio').value,years:$('#l_years').value,eval:$('#l_eval').value},o=p.loanIn?loanSaved(p):{ratio:String(K.r),years:String(K.y),eval:''};
+  if(loanKind(p)==='home'&&t.ratio==='30')t.own=1;
+  if(['ratio','years','eval','own'].some(k=>String(t[k]||'')!==String(o[k]||'')))put({...p,loanIn:t});
   saveRates();
 }
 function saveTaxIn(){
