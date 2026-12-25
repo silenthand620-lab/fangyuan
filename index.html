@@ -3290,8 +3290,12 @@ function peerDiff(p){
 const diffFact=x=>x?x.t+'你手上价格最接近的另一套'+x.cat+'是'+x.peer+'万，这套'+(x.d>0?'贵':'便宜')+Math.abs(x.d)+'万'+(x.mine.length?'；这套强在：'+x.mine.join('、'):'')+(x.theirs.length?'；那套强在：'+x.theirs.join('、'):''):'';
 const diffLine=x=>!x?'':'同在'+x.t+'，我手上另一套'+x.cat+x.peer+'万，这套'+(x.d>0?'贵'+Math.abs(x.d)+'万，贵在'+x.mine.join('、')+'。':'便宜'+Math.abs(x.d)+'万'+(x.theirs.length?'，那套'+x.theirs.join('、'):'')+(x.mine.length?'；这套'+x.mine.join('、'):'')+'。');
 /* What the price means month to month for a buyer with a mortgage: the usual down payment (r in LOAN_KIND: 15% for a home, 30% for 商业 and 厂房), term and rate for this kind of property. "Every day about 200" is a number people repeat. */
+/* The bank lends on its valuation. Where that is below the price the down payment is far more than the usual share, so copy for others leaves the figures out (user, 2026-12-25): 算账 has them for the buyer who asks. */
+const evalShort=p=>{const e=Number((p.loanIn||{}).eval)||Number((valBankBest(p)||{}).v)||0;return e>0&&e<Number(p.price)};
+/* It can be bought on a loan, only the figures are not for the copy. */
+const loanAsk=p=>loanable(p)&&p.tradeMode!=='股权转让'&&!!LOAN_KIND[loanKind(p)]&&evalShort(p);
 function payFact(p){
-  if(!loanable(p)||!Number(p.price)||p.tradeMode==='股权转让')return null;
+  if(!loanable(p)||!Number(p.price)||p.tradeMode==='股权转让'||evalShort(p))return null;
   const kd=loanKind(p),K=LOAN_KIND[kd];if(!K)return null;
   const P=Number(p.price)*1e4,L=Math.floor(P*(1-K.r/100)/1000)*1000,rt=ratesOf(kd,K.y),M=rt.map(r=>instal(L,r,K.y*12));
   return {r:K.r,down:Math.round((P-L)/1e4),m:spanTxt(...M.map(x=>(Math.round(x/10)*10).toLocaleString()),''),day:spanTxt(...M.map(x=>Math.round(x/30)),''),rate:spanTxt(...rt,''),y:K.y};
@@ -3454,7 +3458,7 @@ function redLines(o){
   return `红线（生成后还会自动再查一遍）：
 - 只用给你的资料，不编配套、距离、学校、地铁、人流和客户原话。${p?'价格、面积和物业类型要写明'+(limitOf(p)!=='不限'?'，买家资格限制如实写一句':'')+'。':''}
 - 地址最细到镇街${estate?'（'+(p&&p.cat!=='商品房'?'写大厦或小区名':'商品房写小区名')+'，不写楼栋房号）':''}，不写街巷、门牌和村名；不写电话、微信、二维码和站外引导${k==='moments'?'':'，正文也不写“私信”“联系我”'}。
-- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}`;
+- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}${p&&loanAsk(p)?'\n- 不写首付、月供和能贷几成，也不要自己按总价算；有人问按揭，就答可以按揭，能贷多少以银行评估和审批为准。':''}`;
 }
 const STYLE_LINE='- 语气像本地经纪人跟街坊讲话：短句、大白话；不用广告腔（打造、尽享、坐拥、品质生活）、网络梗和排比口号，不总结升华；同一个卖点只讲一次；例句只看思路，别照抄。';
 /* Who reads it and what they weigh, one or two lines per kind of property. */
@@ -3667,7 +3671,7 @@ function promoFacts(p,extra){
   return F;
 }
 /* Can it be bought on a loan, and how much of one: from the same terms the 首付月供 page uses. */
-const payAns=p=>{const K=LOAN_KIND[loanKind(p)];return '可以，最多贷'+(K.ratio[0]===20?'7到8':'7')+'成、最长'+K.years[0]+'年，以银行审批为准。'};
+const payAns=p=>{if(evalShort(p))return '可以，能贷多少看银行评估，以银行审批为准。';const K=LOAN_KIND[loanKind(p)];return '可以，最多贷'+(K.ratio[0]===20?'7到8':'7')+'成、最长'+K.years[0]+'年，以银行审批为准。'};
 /* What people ask that the post does not already say: [question, fact, a question back]. Anything not on record is said as "帮你问清楚", never guessed. */
 function qaList(p,F){
   const r=F.rent,rb=F.rb,c=p.cat,H=HOUSE.includes(c),x=F.extra.join('，'),A=[],add=(q,a,b)=>A.push([q,a+b]);
@@ -3691,19 +3695,20 @@ function qaList(p,F){
     far();if(A.length<2)add('能不能贷款？',noLoan(p)?(/地$/.test(p.landType)?p.landType:p.landType+'土地')+'，做不了按揭，要全款。':'能不能贷、能贷多少，以银行审批为准。',noLoan(p)?'你是自己收租，还是买给家里人？':'你打算全款，还是贷一部分？');
   }else if(INCOME.includes(c)){
     if(p.rent)add('租约到什么时候？','以租约为准，看房时给你看清楚。','你想什么时候接手？');
-    if(F.pay)add('能按揭吗？',payAns(p),'你打算个人买，还是公司买？');
+    if(F.pay||loanAsk(p))add('能按揭吗？',payAns(p),'你打算个人买，还是公司买？');
     else if(noLoan(p))add('能按揭吗？',(/地$/.test(p.landType)?p.landType:p.landType+'土地')+'，做不了按揭，要全款。','你打算个人买，还是公司买？');
     add('税费大概多少？','按过户方式算，每个情况不一样，以税务部门核定为准。','你打算个人买，还是公司买？先帮你列一份。');far();
   }else if(c==='地皮'){add('什么时候能报建？','要按规划条件走，先带你把资料看清楚。','你打算建来自己用，还是建好出租？');far()}
   else if(c==='公寓'){
     if(noLoan(p))add('能按揭吗？',(/地$/.test(p.landType)?p.landType:p.landType+'土地')+'，做不了按揭，要全款。','你是自己住，还是租出去？');
-    else if(F.pay)add('能按揭吗？',payAns(p),'你是自己住，还是租出去？帮你算一份月供。');
+    else if(F.pay||loanAsk(p))add('能按揭吗？',payAns(p),'你是自己住，还是租出去？帮你算一份月供。');
     if(!/水电/.test(x))add('水电是民用还是商用？','要看这栋楼怎么收，我帮你问清楚。','你平时一个人住，还是一家人住？');
     add('税费大概多少？','公寓按商业性质算，和住宅不一样，以税务部门核定为准。','你打算个人买，还是公司买？先帮你列一份。');
   }
   else{
     if(noLoan(p))add('能按揭吗？',(/地$/.test(p.landType)?p.landType:p.landType+'土地')+'，做不了按揭，要全款。',lim!=='不限'?'你户口在不在本村？先帮你看能不能买。':'你是自己住，还是买给父母住？');
     else if(F.pay)add('月供能不能少一点？','首付多付一点，月供就会少一点，以银行审批为准。','你是首套还是二套？帮你按实际情况算一份。');
+    else if(loanAsk(p))add('能按揭吗？',payAns(p),'你是首套还是二套？帮你按实际情况算一份。');
     if(H&&F.items.some(y=>y.key==='car')&&!/停/.test(x))add('门口能停几台车？','车能开到门口，停几台要看车长。','你家平时几台车？');
     else if(H&&carOf(p)==='不可入车')add('车能开到门口吗？','实话说开不到，要停在路边走一段。','你家平时几台车？');
     add('税费大概多少？','要看你名下有没有别的房、这套的年限，以税务部门核定为准。','你这次是买第几套？先帮你算一份清单。');
@@ -4443,7 +4448,7 @@ function socList(fit){
   return f.sort(byUpdated).slice(0,3);
 }
 function socFacts(p,i){
-  const pay=payFact(p),rows=[['物业类型',catTxt(p)],['区域',town(p)],['总价',priceTxt(p)],['总套数',asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':''],['建筑面积',p.area&&!asRentBld(p)?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],['现月租金',p.rent?Number(p.rent).toLocaleString()+'元（以实际租约为准）':''],['按揭估算',pay?downTxt(pay)+'，月供约'+pay.m+'元（按'+pay.y+'年、利率'+pay.rate+'%估算，以银行审批为准）':''],['能否入车',CAR_CATS.includes(p.cat)?carOf(p):''],['买家资格',limitOf(p)==='不限'?'':LIMIT_SHORT[limitOf(p)]||limitOf(p)]].filter(x=>has(x[1]));
+  const pay=payFact(p),rows=[['物业类型',catTxt(p)],['区域',town(p)],['总价',priceTxt(p)],['总套数',asRentBld(p)&&unitsTotal(p)?unitsTotal(p)+'套':''],['建筑面积',p.area&&!asRentBld(p)?p.area+'㎡':''],['占地面积',p.land?p.land+'㎡':''],['现月租金',p.rent?Number(p.rent).toLocaleString()+'元（以实际租约为准）':''],['按揭估算',loanAsk(p)?'不写首付和月供，也不要自己算':pay?downTxt(pay)+'，月供约'+pay.m+'元（按'+pay.y+'年、利率'+pay.rate+'%估算，以银行审批为准）':''],['能否入车',CAR_CATS.includes(p.cat)?carOf(p):''],['买家资格',limitOf(p)==='不限'?'':LIMIT_SHORT[limitOf(p)]||limitOf(p)]].filter(x=>has(x[1]));
   return String.fromCharCode(65+i)+'套：\n'+rows.map(x=>'  '+x[0]+'：'+x[1]).join('\n');
 }
 function socTopic(G){
@@ -5992,16 +5997,16 @@ function loanCalc(){
   const R1=two?n('l_rate2')||R0:R0;if(two&&!(R0>0)||R1>=20)return null;
   const base=E>0?Math.min(P,E):P,L=Math.floor(base*(1-r)/1000)*1000,D=P-L,N=y*12;
   if(!(L>0))return null;
-  const one=R=>{const m=R/1200,eq=instal(L,R,N);return {R,eq,int1:eq*N-L,first:L/N+L*m,dec:L/N*m,int2:L*m*(N+1)/2}},a=one(Math.min(R0,R1)),b=one(Math.max(R0,R1));
+  const one=R=>{const m=R/1200;return {R,eq:instal(L,R,N),first:L/N+L*m,dec:L/N*m}},a=one(Math.min(R0,R1)),b=one(Math.max(R0,R1));
   return {P,E,r,y,L,D,N,a,b,evalLow:E>0&&E<P};
 }
 function loanText(p,k){
-  const lim=p.landType==='国有划拨'&&!premiumOk(p),a=k.a,b=k.b,yu=(x,y)=>spanTxt(Math.round(x).toLocaleString(),Math.round(y).toLocaleString(),'元'),wa=(x,y)=>spanTxt(wanOf(x).replace('万',''),wanOf(y).replace('万',''),'万');
+  const lim=p.landType==='国有划拨'&&!premiumOk(p),a=k.a,b=k.b,yu=(x,y)=>spanTxt(Math.round(x).toLocaleString(),Math.round(y).toLocaleString(),'元');
   return [`【首付月供估算】${placeOut(p)}`,
     `总价 ${wanOf(k.P)}`+(k.evalLow?`，银行评估价 ${wanOf(k.E)}，按评估价贷款`:''),
     `首付 ${wanOf(k.D)}（${k.evalLow?'约'+Math.round(k.D/k.P*100):Math.round(k.r*100)}%），贷款 ${wanOf(k.L)}，${k.y}年，年利率 ${rateTxt(a.R,b.R)}`,
-    `等额本息：每月 ${yu(a.eq,b.eq)}，总利息约 ${wa(a.int1,b.int1)}`,
-    `等额本金：首月 ${yu(a.first,b.first)}，之后每月少约 ${spanTxt(Math.round(a.dec),Math.round(b.dec),'元')}，总利息约 ${wa(a.int2,b.int2)}`,
+    `等额本息：每月 ${yu(a.eq,b.eq)}`,
+    `等额本金：首月 ${yu(a.first,b.first)}，之后每月少约 ${spanTxt(Math.round(a.dec),Math.round(b.dec),'元')}`,
     '税费另计',
     lim?'这套是国有划拨土地，能不能办按揭要先问银行':'',
     '（仅供参考，贷款额度和利率以银行评估和审批为准）'].filter(Boolean).join('\n');
