@@ -1092,12 +1092,38 @@ function noteBlock(p){
 }
 const tagsOf=o=>Array.isArray(o.tags)?o.tags.filter(t=>typeof t==='string'&&t&&t!=='国有证'):[];
 const isShared=p=>p.kind==='p'&&p.shared!=='否'&&!p.sample&&!p.deleted;
-function pubOf(p){const o={},x=hbOf(p);PUB.forEach(k=>{o[k]=p[k]==null?'':p[k]});if(x.h&&!has(o.halls))o.halls=x.h;if(x.b&&!has(o.baths))o.baths=x.b;return o}
+function pubOf(p){const o={},x=hbOf(p);PUB.forEach(k=>{o[k]=p[k]==null?'':p[k]});/* 房号 written into the name box stays here too. */o.name=ESTATE.includes(p.cat)?pubNm(p):String(p.name||'').replace(/(.{2,}?)\d+(?:[-之]\d+)*号(?!线|院|地块|路|街).*$/,'$1');if(x.h&&!has(o.halls))o.halls=x.h;if(x.b&&!has(o.baths))o.baths=x.b;return o}
 
 const FLT0=()=>({pmin:'',pmax:'',amin:'',amax:'',sort:'',lim:'',vil:'',town:'',rm:'',lift:''});
-const S={items:new Map(),tab:'props',q:'',f:'有效',cat:'',flt:FLT0(),fopen:false,dup:'',sheet:null,confirmDel:null,mode:'local',info:'',viewer:false,pubHave:null,privReady:false,synced:false,ph:new Map(),phLoaded:new Set(),phFail:new Set(),lb:null,lbConfirm:false,promo:null,migrated:false,wait:false,batch:null,sel:null,warnSig:'',setOpen:new Set(['数据']),catFix:new Set(),onlyStar:false,tplOther:'',tplEdit:null,formTags:[],insight:null,appt:null,offer:null,upd:null,call:null,imgMax:0,dtab:(()=>{try{return JSON.parse(localStorage.getItem('fy_dtab'))||{}}catch(e){return {}}})(),cfg:{ban:[],off:[],askOff:[],qa:'todo',tpl:[{name:'初次联系客户',text:'{称呼}您好，我是{我}。您想找什么样的房子可以随时跟我说，有合适的我第一时间发给您。'},{name:'看房后回访客户',text:'{称呼}您好，上次看的{房源}，回去之后感觉怎么样？有什么顾虑可以直接跟我说，我帮您跟业主沟通。'},{name:'回访业主',text:'{称呼}您好，我是{我}。{房源}这边我一直在帮您推，想跟您确认一下目前的想法和价格有没有变化，方便我跟客户介绍。'}],vs:[],pp:['业主愿意谈价','业主坚持不降','业主急用钱，想快卖','业主暂时不卖'],cp:['已发房源，等回复','约了看房','已带看，考虑中','暂时不考虑']}};
+const S={items:new Map(),tab:'props',q:'',f:'有效',cat:'',flt:FLT0(),fopen:false,dup:'',sheet:null,confirmDel:null,mode:'local',info:'',viewer:false,pubHave:null,privReady:false,synced:false,ph:new Map(),phLoaded:new Set(),phFail:new Set(),lb:null,lbConfirm:false,promo:null,migrated:false,wait:false,batch:null,sel:null,warnSig:'',setOpen:new Set(['数据']),catFix:new Set(),onlyStar:false,tplOther:'',tplEdit:null,formTags:[],insight:null,appt:null,offer:null,upd:null,call:null,imgMax:0,dtab:(()=>{try{return JSON.parse(localStorage.getItem('fy_dtab'))||{}}catch(e){return {}}})(),cfg:{ban:[],off:[],askOff:[],qa:'todo',tpl:[{name:'初次联系客户',text:'{称呼}您好，我是{我}。您想找什么样的房子可以随时跟我说，有合适的我第一时间发给您。'},{name:'看房后回访客户',text:'{称呼}您好，上次看的{房源}，回去之后感觉怎么样？有什么顾虑可以直接跟我说，我帮您跟业主沟通。'},{name:'回访业主',text:'{称呼}您好，我是{我}。{房源}这边我一直在帮您推，想跟您确认一下目前的想法和价格有没有变化，方便我跟客户介绍。'}],vs:[],gone:[],pp:['业主愿意谈价','业主坚持不降','业主急用钱，想快卖','业主暂时不卖'],cp:['已发房源，等回复','约了看房','已带看，考虑中','暂时不考虑']}};
 const DEF_CFG=JSON.parse(JSON.stringify(S.cfg));
 let col=null,pubCol=null,viewCol=null,queue=Promise.resolve(),toastTimer=null,sampleFn=null;
+/* Writes go out one at a time, and the cloud's view of the data only holds a write once it has been sent. A view arriving in between would put the waiting ones back to what they were, and the next edit would then be made on the old copy.
+   pend: the newest version of every record still on its way (null: deleted), laid over each view until it is confirmed. */
+const pend=new Map();let lastSnap=null;
+const RETRY=[900,3000,8000,15000];
+async function sure(fn){
+  for(let i=0;;i++){
+    try{return await fn()}
+    catch(e){
+      const c=e&&typeof e.code==='string'?e.code:'';
+      if(!c||i>=RETRY.length||/^(?:invalid_argument|quota_exceeded|revoked|not_granted|capability_|transform_error)/.test(c))throw e;
+      if(i===1)toast('网络不稳，正在自动再存，先不要关掉');
+      await new Promise(r=>setTimeout(r,RETRY[i]+Math.random()*400));
+    }
+  }
+}
+const failWhy=(e,w)=>e&&e.code==='quota_exceeded'?'云端存满了，'+w+'没存上。删掉一些旧照片再试':w+'保存失败，请稍后重试';
+function store(id,v,fn,w){
+  pend.set(id,v);
+  queue=queue.then(()=>sure(fn)).then(()=>{if(pend.get(id)===v)pend.delete(id)},e=>{if(pend.get(id)===v){pend.delete(id);if(lastSnap){takeSnap(lastSnap);render()}}toast(failWhy(e,w))});
+}
+function takeSnap(snap){
+  lastSnap=snap;const m=new Map();
+  snap.docs.forEach(d=>{const raw=d.data(),o=renamed(raw);if(o!==raw)S.catFix.add(o.id);if(o&&o.id&&(o.kind==='p'||o.kind==='c'||o.kind==='d'||o.kind==='i'))m.set(o.id,o);else if(o&&o.kind==='s'&&d.id==='_settings'&&!pend.has('_settings')){applyCfg(o);try{localStorage.setItem('fy_cfg',JSON.stringify(S.cfg))}catch(e){}}});
+  pend.forEach((v,id)=>{if(id==='_settings')return;if(v)m.set(id,v);else m.delete(id)});
+  S.items=m;
+}
 
 /* ---------- storage ---------- */
 /* Deals heard of in the same estate or village, noted by hand. Kept with the settings: private, synced, in the backup. */
@@ -1105,11 +1131,12 @@ function cleanComps(a){
   return (Array.isArray(a)?a:[]).filter(c=>c&&typeof c.n==='string'&&Number(c.p)>0&&/^\d{4}-\d{2}$/.test(String(c.m||''))).map(c=>({id:String(c.id||'').slice(0,20)||Math.random().toString(36).slice(2,10),n:c.n.trim().slice(0,30),t:String(c.t||'').trim().slice(0,10),p:Math.round(Number(c.p)*100)/100,a:Number(c.a)>0?Math.round(Number(c.a)*100)/100:0,b:c.b==='land'?'land':'area',m:String(c.m),r:String(c.r||'').trim().slice(0,40),ts:Number(c.ts)||0})).filter(c=>c.n.length>=2).slice(-300);
 }
 const cleanList=a=>(Array.isArray(a)?a:[]).map(x=>String(x).trim().slice(0,30)).filter(Boolean).slice(0,12);
-function applyCfg(o){if(o&&Array.isArray(o.ban))S.cfg.ban=[...new Set(o.ban.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,100);if(o&&Array.isArray(o.off))S.cfg.off=o.off.filter(x=>typeof x==='string');if(o&&Array.isArray(o.askOff))S.cfg.askOff=o.askOff.filter(x=>typeof x==='string');if(o&&(o.qa==='all'||o.qa==='todo'))S.cfg.qa=o.qa;if(o&&Array.isArray(o.tpl))S.cfg.tpl=o.tpl.filter(x=>x&&typeof x.name==='string'&&typeof x.text==='string'&&x.name&&x.text).map(x=>({name:x.name.slice(0,20),text:x.text.slice(0,600)})).slice(0,20);if(o&&Array.isArray(o.vs))S.cfg.vs=[...new Set(o.vs.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,80);if(o&&Array.isArray(o.pp))S.cfg.pp=cleanList(o.pp);if(o&&Array.isArray(o.cp))S.cfg.cp=cleanList(o.cp);if(o&&typeof o.me==='string')S.cfg.me=o.me.trim().slice(0,40);if(o&&typeof o.sig==='string')S.cfg.sig=o.sig.trim().slice(0,40);if(o&&typeof o.org==='string')S.cfg.org=o.org.trim().slice(0,40);if(o&&typeof o.yue==='boolean')S.cfg.yue=o.yue;if(o&&Number(o.rate)>0&&Number(o.rate)<20)S.cfg.rate=Number(o.rate);if(o&&o.lr&&typeof o.lr==='object')Object.keys(LOAN_RATE).forEach(k=>{const v=cleanRate(o.lr[k]);if(v)S.cfg.lr={...(S.cfg.lr||{}),[k]:v}});if(o&&Array.isArray(o.comps))S.cfg.comps=cleanComps(o.comps)}
+function applyCfg(o){if(o&&Array.isArray(o.ban))S.cfg.ban=[...new Set(o.ban.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,100);if(o&&Array.isArray(o.off))S.cfg.off=o.off.filter(x=>typeof x==='string');if(o&&Array.isArray(o.askOff))S.cfg.askOff=o.askOff.filter(x=>typeof x==='string');if(o&&(o.qa==='all'||o.qa==='todo'))S.cfg.qa=o.qa;if(o&&Array.isArray(o.tpl))S.cfg.tpl=o.tpl.filter(x=>x&&typeof x.name==='string'&&typeof x.text==='string'&&x.name&&x.text).map(x=>({name:x.name.slice(0,20),text:x.text.slice(0,600)})).slice(0,20);if(o&&Array.isArray(o.vs))S.cfg.vs=[...new Set(o.vs.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,80);if(o&&Array.isArray(o.pp))S.cfg.pp=cleanList(o.pp);if(o&&Array.isArray(o.cp))S.cfg.cp=cleanList(o.cp);if(o&&Array.isArray(o.gone))S.cfg.gone=[...new Set(o.gone.filter(x=>typeof x==='string'&&x))].slice(-500);if(o&&typeof o.me==='string')S.cfg.me=o.me.trim().slice(0,40);if(o&&typeof o.sig==='string')S.cfg.sig=o.sig.trim().slice(0,40);if(o&&typeof o.org==='string')S.cfg.org=o.org.trim().slice(0,40);if(o&&typeof o.yue==='boolean')S.cfg.yue=o.yue;if(o&&Number(o.rate)>0&&Number(o.rate)<20)S.cfg.rate=Number(o.rate);if(o&&o.lr&&typeof o.lr==='object')Object.keys(LOAN_RATE).forEach(k=>{const v=cleanRate(o.lr[k]);if(v)S.cfg.lr={...(S.cfg.lr||{}),[k]:v}});if(o&&Array.isArray(o.comps))S.cfg.comps=cleanComps(o.comps)}
 function loadCfg(){try{applyCfg(JSON.parse(localStorage.getItem('fy_cfg')||'null'))}catch(e){}}
 function saveCfg(){
+  if(S.wait){S.blocked=true;loadCfg();return}
   try{localStorage.setItem('fy_cfg',JSON.stringify(S.cfg))}catch(e){}
-  if(col){const w={kind:'s',id:'_settings',pp:S.cfg.pp,cp:S.cfg.cp,vs:S.cfg.vs,tpl:S.cfg.tpl,ban:S.cfg.ban,off:S.cfg.off,askOff:S.cfg.askOff,qa:S.cfg.qa,me:S.cfg.me||'',sig:S.cfg.sig||'',org:S.cfg.org||'',yue:!!S.cfg.yue,rate:Number(S.cfg.rate)||0,lr:S.cfg.lr||{},comps:S.cfg.comps||[]};queue=queue.then(()=>col.doc('_settings').set(w)).catch(()=>toast('常用语保存失败，请稍后重试'))}
+  if(col){const w={kind:'s',id:'_settings',pp:S.cfg.pp,cp:S.cfg.cp,vs:S.cfg.vs,tpl:S.cfg.tpl,ban:S.cfg.ban,off:S.cfg.off,askOff:S.cfg.askOff,qa:S.cfg.qa,me:S.cfg.me||'',sig:S.cfg.sig||'',org:S.cfg.org||'',yue:!!S.cfg.yue,rate:Number(S.cfg.rate)||0,lr:S.cfg.lr||{},comps:S.cfg.comps||[],gone:S.cfg.gone||[]};store('_settings',w,()=>col.doc('_settings').set(w),'设置')}
 }
 function toast(m){const ms=String(m||'');if(/^已|已(复制|保存|记)/.test(ms))haptic();if(/已复制/.test(ms))flashDone('已复制 ✓');const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},Math.max(2400,ms.length*110))}
 function persistLocal(){try{localStorage.setItem('fy_items',JSON.stringify([...S.items.values()]));return true}catch(e){toast('浏览器存储空间不足，请先导出备份');return false}}
@@ -1170,13 +1197,15 @@ function loadLocal(){try{JSON.parse(localStorage.getItem('fy_items')||'[]').forE
 /* Photos live in a subcollection per listing, so the list never has to load them. */
 const okPhoto=o=>!!o&&typeof o.data==='string'&&o.data.startsWith('data:image/');
 function savePhoto(i,p){
+  if(S.wait){S.blocked=true;return}
   const w={id:i.id,pid:i.pid,data:i.data,created:i.created||0};
   if(col){
-    queue=queue.then(()=>col.doc(i.pid).collection('photos').doc(i.id).set(w)).catch(()=>toast('照片保存失败，请稍后重试'));
+    queue=queue.then(()=>sure(()=>col.doc(i.pid).collection('photos').doc(i.id).set(w))).catch(e=>toast(failWhy(e,'照片')));
     if(pubCol&&p&&isShared(p))queue=queue.then(()=>pubCol.doc(i.pid).collection('photos').doc(i.id).set(w)).catch(()=>{});
   }else{S.items.set(i.id,{kind:'i',...w});persistLocal()}
 }
 function removePhoto(i){
+  if(S.wait){S.blocked=true;return}
   if(col){
     queue=queue.then(()=>col.doc(i.pid).collection('photos').doc(i.id).delete()).catch(()=>{});
     if(pubCol)queue=queue.then(()=>pubCol.doc(i.pid).collection('photos').doc(i.id).delete()).catch(()=>{});
@@ -1186,7 +1215,7 @@ async function ensurePhotos(pid){
   if(S.phLoaded.has(pid))return photosOf(pid);
   let arr=[];
   const src=S.viewer?viewCol:col;
-  if(src)arr=(await src.doc(pid).collection('photos').get()).docs.map(d=>d.data()).filter(okPhoto);
+  if(src)arr=(await src.doc(pid).collection('photos').get()).docs.map(d=>({...d.data()})).filter(okPhoto);
   else if(!S.viewer)arr=all().filter(o=>o.kind==='i'&&o.pid===pid&&okPhoto(o));
   arr.sort((a,b)=>(a.created||0)-(b.created||0));
   S.ph.set(pid,arr);S.phLoaded.add(pid);
@@ -1211,14 +1240,17 @@ function syncOne(o,prev){
 }
 function put(o,opt){
   if(S.viewer)return;
+  /* Still showing last time's copy: nothing written now would last. */
+  if(S.wait){S.blocked=true;return}
   const prev=S.items.get(o.id);
   if(Array.isArray(o.tags))o.tags=normTags(o.tags);
   if(o.kind==='c'&&typeof o.cat==='string')o.cat=cCats(o).join('、');
   if(o.kind==='p'){if(FAC_CATS.includes(o.cat)){o.fac=o.cat;o.cat='厂房'}o.cat=fixCat(o.cat);if(o.fac&&o.cat!=='厂房')o.fac='';if(!o.cat&&prev&&fixCat(prev.cat))o.cat=fixCat(prev.cat)}
   deriveTags(o);deriveCert(o);
+  if(isGone(o.id)){S.cfg.gone=S.cfg.gone.filter(x=>x!==o.id);saveCfg()}
   if(o.kind==='p')dealShelve(o,prev,opt);
   o.updated=opt&&opt.at?opt.at:opt&&opt.keep&&prev&&prev.updated?prev.updated:Date.now();S.items.set(o.id,o);
-  if(col){const copy=JSON.parse(JSON.stringify(o));queue=queue.then(()=>col.doc(o.id).set(copy)).catch(()=>toast('保存失败，请稍后重试'));syncOne(o,prev)}
+  if(col){const copy=JSON.parse(JSON.stringify(o));store(o.id,o,()=>col.doc(o.id).set(copy),o.name?'“'+o.name+'”':'');syncOne(o,prev)}
   else persistLocal();
   if(o.kind==='p'&&!put.syncing)syncOwner(o,prev);
 }
@@ -1252,10 +1284,11 @@ function syncOwner(o,prev){
 }
 function del(id){
   if(S.viewer)return;
+  if(S.wait){S.blocked=true;return}
   const o=S.items.get(id);
   if(o&&o.kind==='p')ensurePhotos(id).then(arr=>arr.slice().forEach(removePhoto)).catch(()=>{});
   S.items.delete(id);
-  if(col){queue=queue.then(()=>col.doc(id).delete()).catch(()=>toast('删除失败，请稍后重试'));
+  if(col){store(id,null,()=>col.doc(id).delete(),'删除');
     if(pubCol)queue=queue.then(()=>pubCol.doc(id).delete()).catch(()=>{})}
   else persistLocal();
 }
@@ -1298,7 +1331,10 @@ const KEEP_DAYS=30;
 const trashed=()=>all().filter(o=>o.deleted&&(o.kind==='p'||o.kind==='c')).sort((a,b)=>b.deleted-a.deleted);
 function trash(id){const o=S.items.get(id);if(o)put({...o,deleted:Date.now()})}
 function restore(id){const o=S.items.get(id);if(!o)return;const c={...o};delete c.deleted;put(c)}
-function purgeOld(){if(S.viewer)return;trashed().filter(o=>Date.now()-o.deleted>KEEP_DAYS*864e5).forEach(o=>del(o.id))}
+function purgeOld(){if(S.viewer||S.wait)return;const L=trashed().filter(o=>Date.now()-o.deleted>KEEP_DAYS*864e5);forget(L);L.forEach(o=>del(o.id))}
+/* Deleted for good: the ids are kept, so a sync from the other version or a colleague's file does not bring them back. A full backup still can. */
+function forget(L){const ids=L.filter(o=>o&&!o.sample).map(o=>o.id);if(!ids.length)return;S.cfg.gone=[...new Set((S.cfg.gone||[]).concat(ids))].slice(-500);saveCfg()}
+const isGone=id=>(S.cfg.gone||[]).includes(id);
 const byUpdated=(a,b)=>(b.updated||0)-(a.updated||0);
 const isRent=o=>o.deal==='出租'||o.deal==='租房';
 const has=v=>v!==''&&v!=null;
@@ -1564,11 +1600,19 @@ function dropTs(c,p){
   (p.logs||[]).forEach(l=>{if(l.ts>t&&String(l.t).includes(cn)&&dropSaid(l.t)&&clients().filter(x=>x.name===c.name).length<2)t=l.ts});
   return t;
 }
+/* Seen and "不合适": the same as a no, unless he made an offer with it or the price came down afterwards. */
+function viewNoTs(c,p){
+  const v=viewsOf(c).filter(x=>x.pid===p.id).sort((a,b)=>b.ts-a.ts)[0];if(!v||v.verdict!=='不合适')return 0;
+  if(offersOf(c).some(x=>x.pid===p.id&&x.who==='c'&&x.ts>=v.ts)||p.lastPrice&&p.lastPrice.to<p.lastPrice.from&&p.lastPrice.ts>v.ts)return 0;
+  return v.ts;
+}
 function isDropped(c,p){
-  const t=dropTs(c,p);if(!t)return false;
+  const t=Math.max(dropTs(c,p),viewNoTs(c,p));if(!t)return false;
   const last=Math.max(0,...offersOf(c).filter(x=>x.pid===p.id).map(x=>x.ts),...viewsOf(c).filter(v=>v.pid===p.id).map(v=>v.ts),...inqOf(c).filter(x=>x.pid===p.id).map(x=>x.ts),...apptsOf(c).filter(a=>a.pid===p.id).map(a=>a.ts||0));
   return t>=last;
 }
+/* 大良街道, 容桂镇, 顺德大良 mean the town; 顺德 on its own means any of them. */
+function inTown(d,p,hay){const t=d.replace(/^(?:佛山市?)?(?:顺德区?)?/,'').replace(/^(.{2,})(?:街道办?|镇)$/,'$1');return t?t!==d&&hay.includes(t):TOWNS.some(x=>String(p.district||'').includes(x))}
 function score(c,p){
   if(!cActive(c)||!pActive(p))return 0;
   if(isDropped(c,p))return 0;
@@ -1588,7 +1632,7 @@ function score(c,p){
   const ds=String(c.districts||'').split(/[,，、\s]+/).filter(Boolean);
   if(ds.length){
     const hay=(p.district||'')+(p.name||'')+(p.addr||'');
-    if(!ds.some(d=>hay.includes(d)))return 0;
+    if(!ds.some(d=>hay.includes(d)||inTown(d,p,hay)))return 0;
     s+=30;
   }else s+=10;
   if(c.rooms&&!noRooms(p)){if(Number(p.rooms)>=Number(c.rooms))s+=15;else return 0}
@@ -1817,7 +1861,7 @@ function inqHTML(p){
   <div class="fgrid">
     <label class="fld" for="i_name"><span>称呼 *</span><input id="i_name" type="text" placeholder="如 陈生"></label>
     <label class="fld" for="i_phone"><span>电话或微信</span><input id="i_phone" type="text" inputmode="tel"></label>
-    <label class="fld w2" for="i_need"><span>一句话需求（可不填）</span><textarea id="i_need" rows="2" placeholder="如 预算400万内，要可入车，想周末看"></textarea></label>
+    <label class="fld w2" for="i_need"><span>一句话需求（可不填）</span><textarea id="i_need" rows="2" placeholder="如 预算400万内，大良，要三房，可入车"></textarea></label>
     <label class="fld w2" for="i_src"><span>来源</span><input id="i_src" type="text" placeholder="如 视频号"></label>
   </div>
   <div class="qd">${['视频号','小红书','抖音','电话','朋友介绍','上门'].map(x=>`<button class="chip" data-act="inq-src" data-v="${x}">${x}</button>`).join('')}</div>
@@ -5992,17 +6036,19 @@ function pairSum(c,p){
   const rounds=offersOf(c).filter(x=>x.pid===p.id).sort((a,b)=>a.ts-b.ts);
   if(!rounds.length)return null;
   const u=isRent(p)?'元/月':'万',cl=rounds.filter(x=>x.who==='c'),ow=rounds.filter(x=>x.who==='o');
-  const lastC=cl.length?cl[cl.length-1].amt:null,startO=has(p.price)?Number(p.price):(ow[0]?ow[0].amt:null),lastO=ow.length?ow[ow.length-1].amt:startO;
+  const lastC=cl.length?cl[cl.length-1].amt:null,startO=has(p.price)?Number(p.price):(ow[0]?ow[0].amt:null),lw=ow[ow.length-1],lp=p.lastPrice,
+    /* The asking price changed after his last counter-offer: that is his word now. */
+    re=!!(lw&&lp&&lp.ts>lw.ts&&has(p.price)&&Number(p.price)===Number(lp.to)&&Number(p.price)!==lw.amt),lastO=lw&&!re?lw.amt:startO;
   const parts=[];
   if(lastC!=null)parts.push('客户出 '+lastC+u+(cl.length>1&&lastC!==cl[0].amt?'（已加 '+r2(lastC-cl[0].amt)+'）':''));
-  if(lastO!=null)parts.push('业主'+(ow.length?'回 ':'挂牌 ')+lastO+u+(ow.length&&startO!=null&&startO!==lastO?'（已让 '+r2(startO-lastO)+'）':''));
+  if(lastO!=null)parts.push('业主'+(re?'挂牌改为 ':ow.length?'回 ':'挂牌 ')+lastO+u+(ow.length&&startO!=null&&startO>lastO?'（已让 '+r2(startO-lastO)+'）':''));
   if(lastC!=null&&lastO!=null)parts.push(lastO>lastC?'还差 '+r2(lastO-lastC)+u:'价格已谈拢');
   let hint='';
   /* Both sides are at the same figure: the floor price noted earlier no longer matters. */
   const met=lastC!=null&&!!ow.length&&lastC>=lastO;
   if(met)hint='可以约签约了';
   else if(lastC!=null&&has(p.floorPrice))hint=lastC>=Number(p.floorPrice)?'客户出价已到业主底价，可以促成':'客户出价距底价还差 '+r2(Number(p.floorPrice)-lastC)+u;
-  return {rounds,lastC,lastO,oc:ow.length,text:parts.join(' · '),hint,say:(met?'价格已谈拢，':'')+hint,u,met,ok:met||lastC!=null&&has(p.floorPrice)&&lastC>=Number(p.floorPrice)};
+  return {rounds,lastC,lastCts:cl.length?cl[cl.length-1].ts:0,lastO,oc:re?0:ow.length,text:parts.join(' · '),hint,say:(met?'价格已谈拢，':'')+hint,u,met,ok:met||lastC!=null&&has(p.floorPrice)&&lastC>=Number(p.floorPrice)};
 }
 function negBlock(o){
   const isP=o.kind==='p';
@@ -6262,6 +6308,8 @@ function saveLoanIn(){
 }
 function saveTaxIn(){
   const p=S.sheet&&S.items.get(S.sheet.id);if(!p)return;
+  /* Only looked at: nothing to keep, and the listing must not count as changed (the sync goes by the later change). */
+  if(![...$('#sheet').querySelectorAll('input,select')].some(e=>e.id!=='x_o2'&&e.id!=='x_o5'&&fldTouched(e)))return;
   const g=k=>$('#x_'+k).value,bd=$('#x_bd');
   const t=bd?{bm:g('bm'),base:g('base'),area:g('area'),books:g('books'),deed:g('deed'),int:g('int'),bd:bd.value!==(p.certDate||'')?bd.value:''}:{bm:g('bm'),base:g('base'),area:g('area'),n:g('n'),books:g('books'),deed:g('deed'),int:g('int')};
   const src=($('#x_src')||{}).value||'',inv=Number(g('inv'));
@@ -6348,7 +6396,10 @@ function marketLines(p){
 }
 /* ---------- after a viewing: tell the owner within 48 hours. The message is ready; copying it clears the reminder. ---------- */
 /* Either answer means the client is still in it; the owner is told the same mild words for both, so his price does not go up. */
-const KEEN=['很满意，想谈价','想再看或考虑中'],keenIn=vs=>new Set(vs.filter(v=>KEEN.includes(v.verdict)).map(v=>v.cid)).size;
+const KEEN=['很满意，想谈价','想再看或考虑中'],keenIn=(vs,p)=>{const last=new Map();vs.forEach(v=>{const x=last.get(v.cid);if(!x||v.ts>x.ts)last.set(v.cid,v)});return [...last.values()].filter(v=>KEEN.includes(v.verdict)&&stillIn(v.cid,p)).length};
+/* The owner is only told about people who are still in it: not one who has since bought elsewhere, dropped out, or said no to this one. */
+const stillIn=(cid,p)=>{const c=S.items.get(cid);return !!c&&!c.deleted&&cActive(c)&&!isDropped(c,p)};
+const topBid=(p,from)=>{let t=null;clients().forEach(c=>{const s=stillIn(c.id,p)&&pairSum(c,p);if(s&&s.lastC!=null&&(!from||s.lastCts>=from)&&(t==null||s.lastC>t))t=s.lastC});return t};
 const ofbStart=(p,ts)=>ON('views')&&pActive(p)?(p.ofb||ts):(p.ofb||'');
 const ofbViews=p=>p.ofb?viewsFor(p).filter(v=>v.ts>=p.ofb):[];
 const ofbDue=()=>ON('views')?props().filter(p=>!p.deleted&&pActive(p)&&p.ofb&&ofbViews(p).length).sort((a,b)=>a.ofb-b.ofb):[];
@@ -6356,9 +6407,9 @@ const dayWord=ts=>{const d=iso(new Date(ts)),n=-diffDays(d);return n<=0?'今天'
 function ofbMsg(p){
   const vs=ofbViews(p);if(!vs.length)return '';
   const days=[...new Set(vs.slice().reverse().map(v=>dayWord(v.ts)))],groups=new Set(vs.map(v=>v.cid)).size,u=isRent(p)?'元/月':'万';
-  const likes=splitPts(vs.map(v=>v.like)),dis=splitPts(vs.map(v=>v.dislike)),keen=keenIn(vs);
-  const v0=vs[0].verdict,vline=groups===1?(KEEN.includes(v0)?'客户看完还在认真考虑，我会继续跟。':v0==='一般'?'客户觉得一般，还在对比别的房子。':v0==='不合适'?'这位客户觉得不太合适，我会继续找更对口的客户。':''):(keen?'其中 '+keen+' 组看完还在认真考虑，我会继续跟。':'');
-  let bid=null;clients().forEach(c=>offersOf(c).forEach(x=>{if(x.pid===p.id&&x.who==='c'&&x.ts>=p.ofb&&(bid==null||x.amt>bid))bid=x.amt}));
+  const likes=splitPts(vs.map(v=>v.like)),dis=splitPts(vs.map(v=>v.dislike)),keen=keenIn(vs,p);
+  const v0=vs[0].verdict,vline=groups===1?(KEEN.includes(v0)?keen?'客户看完还在认真考虑，我会继续跟。':'':v0==='一般'?'客户觉得一般，还在对比别的房子。':v0==='不合适'?'这位客户觉得不太合适，我会继续找更对口的客户。':''):(keen?'其中 '+keen+' 组看完还在认真考虑，我会继续跟。':'');
+  const bid=topBid(p,p.ofb);
   return [
     (p.owner||'')+'您好，跟您说一下'+days.join('、')+'的看房情况：我带了 '+groups+' 组客户看'+p.name+'。',
     likes?'客户比较认可：'+likes+'。':'',
@@ -6390,9 +6441,9 @@ function ownerReport(p){
     ].filter(Boolean).join('\n');
   }
   const groups=new Set(vs.map(v=>v.cid)).size,likes=splitPts(vs.map(v=>v.like)),dis=splitPts(vs.map(v=>v.dislike));
-  const keen=keenIn(vs);
+  const keen=keenIn(vs,p);
   const u=isRent(p)?'元/月':'万';
-  let top=null;clients().forEach(c=>offersOf(c).forEach(x=>{if(x.pid===p.id&&x.who==='c'&&(top==null||x.amt>top))top=x.amt}));
+  const top=topBid(p);
   const priceIssue=/价|贵/.test(dis),fixable=/旧|乱|脏|采光|暗|味|修/.test(dis);
   /* Order on purpose: thanks, good news first, concerns in the viewers' own words, a real anchor, then a choice left to the owner. Only recorded facts are used. */
   return [
@@ -7967,6 +8018,7 @@ const NAV_ICON={
   todo:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="4.5" y="4.5" width="15" height="16" rx="2.2"/><path d="M9 4.5V3.5h6v1"/><path class="k" d="m8.8 12.6 2.3 2.3 4.2-4.6"/></svg>'
 };
 function render(){
+  S.day=todayStr();
   if(S.viewer)S.tab='props';
   if(S.tab==='dai'&&!ON('dai'))S.tab='props';
   const syncing=S.wait?' · 同步中':'';
@@ -8059,21 +8111,33 @@ async function exportAll(){
    last wins, field by field over what this phone has, so a copy without the owner's details never wipes them here; a listing
    deleted on this phone stays deleted, and nothing here is removed. basic: only what a colleague's shared view shows (PUB),
    without the 房号, owner, 底价, keys and passwords, 成交要点 or notes. */
-async function exportShare(basic){
-  const items=[],ps=props();
+/* What belongs to the agent who recorded it, not to the listing: his reminders, his picks, where he posted it, his deal in progress. own: the file made for his own other version when the clipboard fails. */
+const MINE=['next','star','ofb','care','pushed','promo','buyer','prog','dealOld','taxIn','loanIn'];
+const notMine=o=>{const x={...o};MINE.forEach(k=>{delete x[k]});return x};
+/* A listing's follow-ups as a colleague may read them (user, 2026-12-28): what was said and offered stays, who the client is does not. A name the owner also goes by, or that stands in the address, is left alone. */
+function anonLog(t,p){
+  let x=String(t||'').replace(/〔客户 [^〕]*〕/g,'〔客户〕').replace(/^带看 客户 [^：]*：/,'带看 客户：').replace(/^客户 .*? 咨询(?=：|$)/,'客户 咨询').replace(/^(已成交|已租出)，买家 .*$/,'$1');
+  const own=[p.owner,p.contact,p.name,p.addr].join(' ');
+  all().filter(c=>c.kind==='c').forEach(c=>{const ph=String(c.phone||'').trim();if(ph.length>=6)x=x.split(ph).join('（电话略）')});
+  [...new Set(all().filter(c=>c.kind==='c').map(c=>String(c.name||'').trim()))].filter(n=>n.length>=2&&!/^客户?$/.test(n)&&!own.includes(n)).sort((a,b)=>b.length-a.length).forEach(n=>{x=x.split(n).join('客户')});
+  return x.replace(/客户\s*客户/g,'客户');
+}
+const forMate=p=>{const x=notMine(p);if(Array.isArray(p.logs))x.logs=p.logs.map(l=>l&&l.t?{...l,t:anonLog(l.t,p)}:l);return x};
+async function exportShare(basic,own){
+  const items=[],ps=props().filter(p=>!p.sample);
   if(!ps.length){toast('还没有房源可以导出');return}
   toast(basic?'正在准备房源基础信息…':'正在准备房源同步文件…');
   /* The basic file also carries 底价 (用户 2026-12-19): colleagues working the same listing need the owner's bottom line. */
-  ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),...Object.fromEntries(['pUntil','pre','dev','permit'].filter(k=>has(p[k])).map(k=>[k,p[k]]))/* 视频号必标信息要用 */,created:p.created||0,updated:p.updated||0}:p));
+  ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),...Object.fromEntries(['pUntil','pre','dev','permit'].filter(k=>has(p[k])).map(k=>[k,p[k]]))/* 视频号必标信息要用 */,created:p.created||0,updated:p.updated||0}:own?p:forMate(p)));
   items.push(...await photosFor(ps));
   const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
-  download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,exported:new Date().toISOString(),from:who,items},null,1));
+  download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,...(own?{own:1}:{}),exported:new Date().toISOString(),from:who,items},null,1));
 }
 /* The agent's own two copies (Claude and the phone edition) kept in step through the clipboard: one tap on each side, no file.
    All listings go across, with photos only for listings changed since the last copy (or the past two weeks), kept under about
    3 MB; the paste merges exactly like a colleague's file. The clipboard is emptied after a paste, since it held owners' phones. */
 async function syncCopy(){
-  const ps=props();if(!ps.length){toast('还没有房源可以同步');return}
+  const ps=props().filter(p=>!p.sample);if(!ps.length){toast('还没有房源可以同步');return}
   let last=0;try{last=+(localStorage.getItem('hs_sync_out')||0)||0}catch(e){}
   /* Clients go too: this is only between your own two versions. Files for colleagues (exportShare) never carry clients. */
   const cs=all().filter(o=>o.kind==='c'&&!o.deleted&&!o.sample);
@@ -8089,7 +8153,7 @@ async function syncCopy(){
   const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),from:'',items});
   try{await navigator.clipboard.writeText(text);try{localStorage.setItem('hs_sync_out',String(Date.now()))}catch(e){}
     toast('已复制 '+ps.length+' 套房源'+(cs.length?'、'+cs.length+' 位客户':'')+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
-  catch(e){toast('复制没成功，改成导出文件');exportShare(false)}
+  catch(e){toast('复制没成功，改成导出文件');exportShare(false,true)}
 }
 function syncTry(t){
   let j=null;try{j=JSON.parse(String(t||'').trim())}catch(e){}
@@ -8111,6 +8175,8 @@ function mergeClient(cur,o){
   const iq=new Map();[...(cur.inq||[]),...(o.inq||[])].forEach(x=>{if(x&&(!iq.has(x.pid)||(iq.get(x.pid).ts||0)<(x.ts||0)))iq.set(x.pid,x)});m.inq=[...iq.values()];
   const ak=x=>x.pid+'|'+x.date,done=new Map([...(cur.appts||[]),...(o.appts||[])].filter(x=>x&&x.done).map(x=>[ak(x),x]));
   m.appts=by(o.appts,cur.appts,ak).map(x=>!x.done&&done.has(ak(x))?done.get(ak(x)):x);
+  /* One open booking per listing: an older one was replaced by the later. */
+  m.appts=m.appts.filter(x=>x.done||!m.appts.some(y=>y!==x&&y.pid===x.pid&&(y.ts||0)>(x.ts||0)));
   ['logs','views','offers','inq','appts'].forEach(k=>{if(!m[k].length&&!(k in o)&&!(k in cur))delete m[k]});
   return m;
 }
@@ -8119,7 +8185,7 @@ function mergeClient(cur,o){
 function mergeProp(cur,o,other){
   const m={...cur,...o},blank=v=>v===''||v==null||Array.isArray(v)&&!v.length;
   if(other)Object.keys(o).forEach(k=>{if(blank(o[k])&&!blank(cur[k]))m[k]=cur[k]});
-  const l=keepPropLogs(o,cur);m.logs=l?l.logs:o.logs||cur.logs||[];
+  const l=keepPropLogs(cur,o);m.logs=l?l.logs:cur.logs||o.logs||[];
   if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])];
   if(cur.vals||o.vals){const vs=new Map();[...(cur.vals||[]),...(o.vals||[])].forEach(x=>x&&x.id&&vs.set(x.id,x));m.vals=[...vs.values()]}
   return m;
@@ -8134,7 +8200,8 @@ function addMissingPhotos(pid,list){
 }
 /* This side is newer, so its fields stay; but follow-ups written only on the other side are added, or they would never come across (after the reverse sync both copies carry the same time). The record keeps its own time. */
 function keepPropLogs(cur,o){
-  const seen=new Set((cur.logs||[]).map(x=>x&&(x.ts+'|'+x.t))),add=(o.logs||[]).filter(x=>x&&!seen.has(x.ts+'|'+x.t));
+  /* The same line back from a colleague, with the client's name taken out, is not a new one: ours, with the name, stays. */
+  const key=x=>x.ts+'|'+anonLog(x.t,cur),L=cur.logs||[],at=new Set(L.map(x=>x&&x.ts)),twin=(o.logs||[]).some(x=>x&&at.has(x.ts))?new Set(L.filter(Boolean).map(key)):null,add=(o.logs||[]).filter(x=>x&&!(at.has(x.ts)&&twin.has(key(x))));
   return add.length?{...cur,logs:[...(cur.logs||[]),...add].sort((a,b)=>(b.ts||0)-(a.ts||0))}:null;
 }
 function keepClientRecords(cur,o){
@@ -8147,14 +8214,19 @@ function importShare(j){
   /* Clients only come in from your own sync (复制房源和客户), never from a colleague's file. */
   if(j.sync)(j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='c'||o.deleted||o.sample)return;
+    if(isGone(o.id)){cKeep++;return}
     const cur=S.items.get(o.id);
     if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepClientRecords(cur,o);if(m){put(m,{keep:true});mC++}}cKeep++;return}
     put(cur?mergeClient(cur,o):{...o},{at:o.updated||Date.now()});cur?cUpd++:cAdd++;
   });
   (j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
+    if(isGone(o.id)){keep++;return}
+    if(!j.sync&&!j.own)o=notMine(o);
     const cur=S.items.get(o.id);
     if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepPropLogs(cur,o);if(m){put(m,{keep:true});mP++}if((cur.updated||0)===(o.updated||0))same.add(o.id)}keep++;return}
+    /* The basic file leaves the door number out of the name: a fuller name already here stays. */
+    if(cur&&j.basic&&o.name&&String(cur.name||'').startsWith(o.name))o={...o,name:cur.name};
     const m=cur?mergeProp(cur,o,!j.sync):{...o};
     /* arr: when it reached this side. Kept from this side on updates, so a listing you recorded never shows up as new because a colleague sent it back. */
     if(!cur)m.arr=Date.now();else if(cur.arr)m.arr=cur.arr;else delete m.arr;
@@ -8200,13 +8272,13 @@ function importCfg(c){
     if(same(k)||own[k]==null||own[k]==='')return;
     const b=S.cfg[k];
     if(k==='comps')S.cfg.comps=cleanComps((b||[]).filter(x=>!own.comps.some(y=>y.id===x.id)).concat(own.comps));
-    else if(k==='vs'||k==='ban')S.cfg[k]=[...new Set(own[k].concat(b||[]))];
+    else if(k==='vs'||k==='ban'||k==='gone')S.cfg[k]=[...new Set(own[k].concat(b||[]))];
     else if(k==='tpl')S.cfg.tpl=own.tpl.concat((b||[]).filter(x=>!own.tpl.some(y=>y.name===x.name))).slice(0,20);
     else S.cfg[k]=own[k];
   });
   saveCfg();
 }
-const WRITES=['val-save','sph-save','sph-pre','val-del','dai-save','dai-done','dai-undo','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-units','note-shops','inq-save','note-tag','note-over2','note-land','conf-cat','conf-home','fac-set','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','flp-save','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go'];
+const WRITES=['val-save','sph-save','sph-pre','val-del','dai-save','dai-done','dai-undo','dai-mdel','dai-madd','dai-pay','dai-payall','dai-finish','dai-cancel','dai-reopen','dai-del','hd-add','hd-del','hd-done','syncprice-yes','syncprice-floor','route-save','fbm-save','phones-save','ban-save','note-add','note-units','note-shops','inq-save','note-tag','note-over2','note-land','conf-cat','conf-home','fac-set','call-save','star','sel-star','tpl-save','tpl-del','ans-save','upd-save','flp-save','quick-save','appt-skip','offer-save','save-next','sel-status','sel-trash','appt-save','vs-save','view-save','insight','phrase','phrase-go','phrases-save','batch-import','save-form','addlog','del','restore','purge','sample','clear-sample','lb-cover','lb-del','resync','exp-json','exp-share','exp-share-basic','sync-copy','sync-paste','sync-go','fc-room','fc-tag','sel-copy','comp-save','comp-del','link-pick','link-del','linkoff-all','won-pick','won-old','cwon-pick','prog-start','prog-loan','prog-jg','prog-debt','prog-done','prog-undo','yue','me-save','cfg-qa','conf-untag','note-deco','note-lift','care-done','care-off','ofb-copy','ofb-off'];
 /* A price change is logged and remembered so a reduction can be announced. Returns true when the price went down. */
 function notePriceChange(prev,o){
   if(o.kind==='p'&&prev&&has(prev.price)&&has(o.price)&&Number(prev.price)!==Number(o.price)&&prev.deal===o.deal){
@@ -8270,7 +8342,7 @@ function ansHTML(o){
 const REG_KEYS=['lease','ownerRole','coOwner','garden','src','buyPrice','bank','redeem','certDate','over2','only5','inclFee','inclFurn','furn','freeRent','deposit','mgmt','mgmtFee','escal','fee'];
 const keyLines=(defs,ks)=>ks.map(k=>{const f=defs.find(d=>d.k===k);return `"${k}": ${f.l}${f.u?'（'+(defs===CF?'买房单位万元，租房单位元/月':'出售单位万元，出租单位元/月')+'）':''}${f.t==='sel'?'，只能是：'+f.o.filter(Boolean).map(x=>(f.ot&&f.ot[x])?x+'（'+f.ot[x]+'）':x).join('、'):f.k==='cat'?'，从 商品房、单家、联排别墅、独栋别墅、出租屋、商业、公寓、写字楼、商铺、厂房、独立厂房、商品厂房、地皮 中选，用、分隔':f.t==='num'?'，只填数字':f.t==='date'?'，格式 YYYY-MM-DD':''}`}).join('\n');
 /* Facts about the building itself that a note can also correct; each only where the listing form shows that field. */
-const UPD_FACTS=['lift','floor','orient','year','land'];
+const UPD_FACTS=['lift','floor','orient','year','land','rooms','halls','baths'];
 const UPD_KEYS={p:['fac','useNow','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','premium','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS,UPD_FACTS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax','umax','uno','uprem','uland']};
 function updPrompt(o,text){
   const defs=o.kind==='p'?PF:CF;
@@ -8278,7 +8350,7 @@ function updPrompt(o,text){
   return `下面是房产销售刚了解到的关于一${o.kind==='p'?'套房源（及其业主）':'位客户'}的新情况，是口述或随手记的。请判断它明确更新了哪些资料项，只回复一个 JSON 对象，不要其他文字。
 可以更新的键：
 ${lines}
-规则：只输出文字里明确提到的键，没提到的不要输出；不要猜测；金额注意单位，${o.kind==='p'?(isRent(o)?'这套是出租，价格和底价单位是元/月'+(has(o.area)?'；只说每平方米多少钱的，乘以面积 '+o.area+' 平方米':''):'价格和底价单位是万元，月租单位是元'):'买房预算单位是万元，租房预算单位是元/月'}；如果没有任何可更新的内容，回复 {}。
+规则：只输出文字里明确提到的键，没提到的不要输出；不要猜测；金额注意单位，${o.kind==='p'?(isRent(o)?'这套是出租，价格和底价单位是元/月'+(has(o.area)?'；只说每平方米多少钱的，乘以面积 '+o.area+' 平方米':''):'价格和底价单位是万元，月租单位是元'):'买房预算单位是万元，租房预算单位是元/月'}；${o.kind==='p'?'户型（房、厅、卫）只在说的是这套房现在的格局时才更新，客户要几房、隔壁的、每层几房、以后可以改成几房都不算，没有隔开房间的单间“房”填 0；':''}如果没有任何可更新的内容，回复 {}。
 
 新情况：
 ${text}`;
@@ -8302,7 +8374,7 @@ async function runUpd(){
   if(!text){toast('请先说一段或粘贴内容');return}
   if(!o)return;
   const vch=o.kind==='p'&&SALE(o)?valsNew(o,valsFrom(text)).map(x=>({k:'_val',label:'核价记录',val:x,valTxt:valName(x)+' '+x.v+'万',oldTxt:'加一条',on:true})):[];
-  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?localListing(text,{upd:true,deal:o.deal,bld:asRentBld(o),area:o.area}):fixClientParse(text,localClient(text,{upd:true,deal:o.deal})),UPD_KEYS[o.kind]).concat(vch);renderSheet(true);return}
+  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?readUpd(text,o):fixClientParse(text,localClient(text,{upd:true,deal:o.deal})),UPD_KEYS[o.kind]).concat(vch);renderSheet(true);return}
   U.busy=true;renderSheet(true);
   let r=null,err='';
   try{r=await askJson(updPrompt(o,text.slice(0,4000)),{cache:false})}
@@ -8312,12 +8384,32 @@ async function runUpd(){
   if(err){toast(err);renderSheet(true);return}
   U.changes=diffChanges(o,o.kind==='c'?fixClientParse(text,r):r,UPD_KEYS[o.kind]).concat(vch);renderSheet(true);
 }
+/* The layout as a note gives it ("改成3房2厅", "3房2厅2卫", "其实是2个卫生间"). Only when it is this very place as it stands: what a client wants, next door, one floor of a house, or what it could be turned into are not. */
+function layUpd(t,p){
+  const r={};if(!HALLY(p.cat)||asRentBld(p))return r;
+  cnDigits(layTxt(t)).split(/[，,。；;！!？?\n]+/).forEach(x=>{
+    if(/客户|客人|租客|买家|买方|隔壁|邻居|对面|楼上|楼下|同小区|同一?栋|同户型|另|还有|别的|其他|成交|每层|[想要]换|换[到成购]|置换|想买|要买|买了|搬[到去]|住在/.test(x)||HOUSE.includes(p.cat)&&/[\d首一]\s*(?:楼|层)/.test(x))return;
+    let m=/^(.*)(改成|改为|改了|隔成|间成|更正为?|其实|实际上?|应该是|确认|现在|现状)(.*)$/.exec(x);const pre=m?m[1]:'';let b=m?m[3].replace(/^(?:了|是|为|有|一?共|[\s:：])+/,''):x;
+    /* "现在租2000 想买两房": the word has to stand right before the layout. */
+    if(m&&!/^(?:\d|单间|一体间|开间)/.test(b)){m=null;b=x}
+    if(/(?:可以?|能|想|要|打算|计划|准备|建议|同意|允许|如果)\s*$/.test(pre)||/(?:可以?|能|想|要|打算|计划|准备)[^\d]{0,3}(?:改|隔|间)/.test(x)||!m&&/原来|以前|之前|原本|当初/.test(x))return;
+    const a=/(?:^|[^\dA-Za-z栋座幢.-])(\d{1,2})\s*(?:\+\s*\d\s*)?(?:房|室)(?![东客租屋产源间号])\s*(?:(\d)\s*厅)?\s*(?:\d\s*厨房?)?\s*(?:(\d{1,2})\s*(?:卫|厕))?/.exec(b),n=a&&(!m||!a.index)?Number(a[1]):0;
+    if(a&&n>=1&&n<=12&&(m||a[2]!=null||a[3]!=null)){r.rooms=n;if(a[2]!=null)r.halls=Number(a[2]);if(a[3]!=null)r.baths=Number(a[3]);return}
+    if(!HOUSE.includes(p.cat)&&(m?studioIn(b):/^\s*(?:是|这是)?\s*(?:单间|一体间|开间)\s*$/.test(x))){r.rooms=0;return}
+    if(!m)return;
+    const h=/^(\d)\s*个?\s*厅/.exec(b),w=/^(?:\d\s*个?\s*厅\s*)?(\d{1,2})\s*个?\s*(?:卫生间|洗手间|厕所|卫|厕)/.exec(b);if(h)r.halls=Number(h[1]);if(w)r.baths=Number(w[1]);
+  });
+  return r;
+}
+const layRaw=p=>(zero(p.rooms)?'单间':has(p.rooms)?p.rooms+'房':'')+(has(p.halls)?p.halls+'厅':'')+(has(p.baths)?p.baths+'卫':'');
+/* A note read by the rules: the layout only from layUpd, which is stricter than the reader for whole listings. */
+const readUpd=(t,p)=>{const r=localListing(t,{upd:true,deal:p.deal,bld:asRentBld(p),area:p.area});['rooms','halls','baths'].forEach(k=>{delete r[k]});return Object.assign(r,layUpd(t,p))};
 function diffChanges(o,r,keys){
   const defs=o.kind==='p'?PF:CF,changes=[],rent=isRent(r&&/^(?:出售|出租|买房|租房)$/.test(r.deal||'')?{...o,deal:r.deal}:o);
   if(r&&typeof r==='object'&&!Array.isArray(r))keys.forEach(k=>{
     if(!(k in r)||r[k]==null||k==='fac'&&o.cat!=='厂房')return;
     const f=defs.find(d=>d.k===k);let v=String(r[k]).trim();
-    if(f.t==='num'||f.n){const m=v.replace(/,/g,'').match(/\d+(\.\d+)?/);if(!m||!Number(m[0]))return;v=Number(m[0])}
+    if(f.t==='num'||f.n){const m=v.replace(/,/g,'').match(/\d+(\.\d+)?/);if(!m||!Number(m[0])&&!f.z)return;v=Number(m[0]);if(f.t==='sel'&&!f.o.map(String).includes(String(v)))return}
     else if(f.t==='sel'&&!(f.dyn&&k==='cVillage'?(S.cfg.vs||[]).includes(v):f.o.includes(v)))return;
     else if(f.t==='date'&&!/^\d{4}-\d{2}-\d{2}$/.test(v))return;
     if(v===''||String(v)===String(o[k]==null?'':o[k]))return;
@@ -8369,15 +8461,17 @@ async function autoFromNote(id,added,onlyEmpty){
   {
     let r=null;
     if(sampleFn){toast('正在根据备注更新资料…');try{r=await askJson(updPrompt(p,added.slice(0,3000)))}catch(e){r=null;down=whyTxt(e)}}
-    else r=localListing(added,{upd:true,deal:p.deal,bld:asRentBld(p),area:p.area});
+    else r=readUpd(added,p);
+    if(r&&sampleFn&&typeof r==='object'&&!Array.isArray(r))r={...layUpd(added,p),...r};
     p=S.items.get(id);if(!p)return;
     o={...p,tags:o.tags||p.tags,over2:o.over2||p.over2,shops:has(o.shops)?o.shops:p.shops,lift:o.lift||p.lift,deco:o.deco||p.deco};
-    const st=pState(p);
+    const st=pState(p),LAY=['rooms','halls','baths'];let lay=false;
     diffChanges(p,r,UPD_KEYS.p.filter(k=>k!=='status'&&!byFinding.has(k)&&(!UPD_FACTS.includes(k)||tfShown(k,st)))).forEach(x=>{
       if(onlyEmpty&&has(p[x.k]))return;
       if(x.k==='floor'&&String(p.floor||'').split('/')[0].trim()===String(x.val).trim())return;
-      o[x.k]=x.val;done.push(x.label+'：'+(x.oldTxt?x.oldTxt+' → ':'')+x.valTxt);
+      o[x.k]=x.val;if(LAY.includes(x.k)){lay=true;return}done.push(x.label+'：'+(x.oldTxt?x.oldTxt+' → ':'')+x.valTxt);
     });
+    if(lay){const a=layRaw(p);done.push('户型：'+(a?a+' → ':'')+layRaw(o))}
   }
   {const vs=valsNew(o,valsFrom(added));if(vs.length&&SALE(p)){o=valsPut(o,vs);vs.forEach(x=>done.push('核价记录：'+valName(x)+' '+x.v+'万'))}}
   if(!done.length){if(sampleFn)toast(down?'备注已保存，但'+down+'，资料还没更新，可以点“编辑”自己改':'备注已保存，没有发现需要更新的资料');return}
@@ -8420,6 +8514,18 @@ function saveForm(next){
   openDetail(o.id);render();afterStatus(prev,o);askWon(prev,o);
   toast(o.kind==='c'?(hit?'已保存 · 匹配 '+hit+' 套':'已保存'):drop?(hit?'已降价 · '+hit+' 位客户可发降价通知':'已保存降价'):hit?'已保存 · '+hit+' 位客户可能感兴趣':'已保存');
 }
+/* One follow-up, written on this record and, when another is linked, on that one too. A price said in it becomes a round of offers; a plain no takes the pair out of matching. */
+function logBoth(o,text,next,other){
+  o={...o,logs:(o.logs||[]).slice(),next};
+  const label=x=>(x.kind==='p'?'房源 ':'客户 ')+x.name+(x.kind==='p'&&x.addr?' '+x.addr:'');
+  if(text)o.logs.unshift({ts:Date.now(),t:text+(other?'〔'+label(other)+'〕':'')});
+  const po=other&&text?parseOffer(text,isRent(o.kind==='p'?o:other)):null,pid=po?(o.kind==='p'?o.id:other.id):'';
+  const dpid=other&&text&&!po&&dropSaid(text)?(o.kind==='p'?o.id:other.id):'';
+  const withOffer=c=>{if(po)c={...c,offers:offersOf(c).concat([{ts:Date.now(),pid,who:po.who,amt:po.amt,note:''}]).slice(-60)};if(dpid)c={...c,drop:{...(c.drop||{}),[dpid]:Date.now()}};return c};
+  if(other&&text)put({...(other.kind==='c'?withOffer(other):other),logs:[{ts:Date.now(),t:text+'〔'+label(o)+'〕'}].concat(other.logs||[])});
+  put(o.kind==='c'?withOffer(o):o);
+  return {po,dr:!!dpid};
+}
 /* Every way of closing (button, tapping outside, swiping down) goes back one level: a page opened from a detail returns to that detail. */
 const SUB_OF_DETAIL=['ans','upd','tax','comp','val','loan','route','link','linkoff','tpl','call','inq','quick','won','cwon'];
 function sheetParent(sh){
@@ -8451,12 +8557,14 @@ function sheetDirty(){
   const s=$('#sheet');if(!s||!S.sheet||S.sheet.type==='tax'||S.sheet.type==='loan')return false;
   if(S.sheet.type==='form'&&((S.formPhotos||[]).length||(S.formTags0!=null&&JSON.stringify(S.formTags||[])!==S.formTags0)))return true;
   if(S.sheet.type==='batch'&&S.batch&&S.batch.items&&(S.batch.fixed||S.batch.ed!=null&&(S.formTags||[]).join()!==tagsOf(S.batch.items[S.batch.ed].o).join()))return true;
-  return [...s.querySelectorAll('input,textarea,select')].some(e=>{
-    if(e.type==='file'||e.disabled)return false;
-    if(e.type==='checkbox'||e.type==='radio')return e.checked!==e.defaultChecked;
-    if(e.tagName==='SELECT'){if(e.multiple)return false;const d=[...e.options].findIndex(o=>o.defaultSelected);return e.selectedIndex!==(d<0?0:d)}
-    return e.value!==e.defaultValue;
-  });
+  return [...s.querySelectorAll('input,textarea,select')].some(fldTouched);
+}
+/* A box that no longer holds what it held when the page was drawn. */
+function fldTouched(e){
+  if(e.type==='file'||e.disabled)return false;
+  if(e.type==='checkbox'||e.type==='radio')return e.checked!==e.defaultChecked;
+  if(e.tagName==='SELECT'){if(e.multiple)return false;const d=[...e.options].findIndex(o=>o.defaultSelected);return e.selectedIndex!==(d<0?0:d)}
+  return e.value!==e.defaultValue;
 }
 function requestClose(){
   if(sheetDirty()&&!S.scrimWarn){S.scrimWarn=true;clearTimeout(S.swT);S.swT=setTimeout(()=>{S.scrimWarn=false},3000);toast('还没保存，再点一次关闭');return false}
@@ -8612,9 +8720,8 @@ document.addEventListener('click',e=>{
     }
     else if(a==='phrase-go'){
       const cur=S.sheet&&S.items.get(S.sheet.id);if(!cur)return;
-      const d=el.dataset.v,v=el.dataset.p,o={...cur,logs:[{ts:Date.now(),t:v}].concat(cur.logs||[])};
-      o.next=d==='keep'?(cur.next||''):d===''?'':addDays(Number(d));
-      put(o);if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(o.next?'，下次 '+dShow(o.next):''));
+      const d=el.dataset.v,v=el.dataset.p,next=d==='keep'?(cur.next||''):d===''?'':addDays(Number(d)),lk=$('#lk')?$('#lk').value:'',r=logBoth(cur,v,next,lk?S.items.get(lk):null);
+      if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(r.dr?'，这套不再出现在在谈的单和匹配里':'')+(next?'，下次 '+dShow(next):''));
     }
     else if(a==='vs-save'){applyCfg({vs:$('#vs').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.vs.length+' 个村居标签')}
     else if(a==='ban-save'){applyCfg({ban:$('#banw').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.ban.length+' 个违规词')}
@@ -8860,15 +8967,20 @@ document.addEventListener('click',e=>{
       const name=$('#i_name').value.trim(),phone=$('#i_phone').value.trim(),need=$('#i_need').value.trim(),src=$('#i_src').value.trim();
       if(!name){toast('请填写称呼');$('#i_name').focus();return}
       const ts=Date.now(),pn=p.name+(p.addr?' '+p.addr:''),line='咨询'+(need?'：'+need:'')+'〔房源 '+pn+'〕';
-      const old=phone?clients().find(c=>normTxt(c.phone)===normTxt(phone)):null;
+      const deal=p.deal==='出租'?'租房':'买房',g0=need?fixClientParse(need,localClient(need,{deal})):{deal},g=cleanClient(g0);if(g0.cVillage)g.cVillage=g0.cVillage;
+      const ph=phone||g.phone||'',old=ph?clients().find(c=>normTxt(c.phone)===normTxt(ph)):null;let got=[];
       if(old){
-        put({...old,inq:inqOf(old).filter(x=>x.pid!==p.id).concat([{pid:p.id,ts}]),logs:[{ts,t:line}].concat(old.logs||[])});
+        /* Someone already on record: only what is still blank is filled in, a pair (预算、面积) together. */
+        const n={...old},free=(...ks)=>ks.every(k=>!has(old[k]));
+        if(old.deal===deal)[['cat'],['purpose'],['bmin','bmax'],['districts'],['rooms'],['amin','amax'],['lmin','lmax'],['umax','uno'],['pay'],['timeline'],['school'],['landReq'],['avoid'],['cVillage'],['oneHouse'],['quota']].forEach(ks=>{if(free(...ks))ks.forEach(k=>{if(has(g[k]))n[k]=g[k]})});
+        if(old.deal===deal&&!tagsOf(old).length&&tagsOf(g).length)n.tags=tagsOf(g);
+        put({...n,inq:inqOf(old).filter(x=>x.pid!==p.id).concat([{pid:p.id,ts}]),logs:[{ts,t:line}].concat(old.logs||[])});
       }else{
-        const g=need?localClient(need):{};
-        put({kind:'c',id:'c'+rid(),name,phone,deal:p.deal==='出租'?'租房':'买房',stage:'B',cat:p.cat||'',districts:'',bmin:g.bmin?Number(g.bmin):'',bmax:g.bmax?Number(g.bmax):'',rooms:'',amin:'',amax:'',source:src,note:need,tags:[],inq:[{pid:p.id,ts}],logs:[{ts,t:line}],next:addDays(1),created:ts});
+        const c={...g,name,phone:ph,deal,cat:g.cat||p.cat||'',source:src||g.source||'',note:need,inq:[{pid:p.id,ts}],logs:[{ts,t:line}],next:addDays(1),created:ts};
+        put(c);got=need?[clientMeta({...S.items.get(c.id),deal:''})].concat(tagsOf(c)).filter(Boolean):[];
       }
       put({...p,logs:[{ts,t:'客户 '+(old?old.name:name)+' 咨询'+(need?'：'+need:'')}].concat(p.logs||[])});
-      openDetail(p.id);render();toast(old?'这个电话是已有客户 '+old.name+'，已记到他名下':'已记下 '+name+'，明天会出现在待办，也进了“在谈的单”');
+      openDetail(p.id);render();toast(old?'这个电话是已有客户 '+old.name+'，已记到他名下':'已记下 '+name+(got.length?'（'+got.join(' · ')+'）':'')+'，明天会出现在待办，也进了“在谈的单”');
     }
     else if(a==='quick-edit'){S.sheet={type:'quick',id};renderSheet(true)}
     else if(a==='quick-cancel')openDetail(S.sheet.id);
@@ -8892,7 +9004,7 @@ document.addEventListener('click',e=>{
       const back=S.sheet.back,soon=saveView(c,p,{like,dislike,verdict,amt},Date.now());
       if(back==='list'){S.sheet=null;render()}else{openDetail(c.id);render()}
       const ps=amt>0?pairSum(S.items.get(c.id),S.items.get(p.id)):null;
-      toast((amt>0?'已记录看房反馈和出价':'已记录看房反馈')+(soon?'，下次跟进定在两天后':'')+(ps&&ps.hint?'。'+ps.say:'')+(ON('views')&&pActive(p)?'。给业主的反馈已备好，在待办':''));
+      toast((amt>0?'已记录看房反馈和出价':'已记录看房反馈')+(soon?'，下次跟进定在两天后':'')+(isDropped(S.items.get(c.id),S.items.get(p.id))?'，这套不再推给他':'')+(ps&&ps.hint?'。'+ps.say:'')+(ON('views')&&pActive(p)?'。给业主的反馈已备好，在待办':''));
     }
     else if(a==='insight')runInsight(id);
     else if(a==='dtab'){const o=S.items.get(S.sheet.id);if(o){S.dtab[o.kind]=el.dataset.v;try{localStorage.setItem('fy_dtab',JSON.stringify(S.dtab))}catch(e){}S.resetTop=true;renderSheet()}}
@@ -8962,19 +9074,12 @@ document.addEventListener('click',e=>{
     else if(a==='tag'){const t=$('#lt'),v=el.dataset.v+'：';if(!t.value.startsWith(v))t.value=v+t.value.replace(/^(电话|微信|带看|面谈)：/,'');t.focus()}
     else if(a==='qd'){const v=el.dataset.v;$('#ld').value=v===''?'':addDays(Number(v));syncQd()}
     else if(a==='addlog'){
-      const o={...S.items.get(S.sheet.id)},next=$('#ld').value,lk=$('#lk')?$('#lk').value:'',other=lk?S.items.get(lk):null;
+      const o=S.items.get(S.sheet.id),next=$('#ld').value,lk=$('#lk')?$('#lk').value:'',other=lk?S.items.get(lk):null;
       let text=$('#lt').value.trim();
       if(other&&!text)text='带看';
       if(!text&&next===(o.next||'')){toast('写点内容，或选一个下次跟进日期');return}
-      o.logs=(o.logs||[]).slice();
-      const label=x=>(x.kind==='p'?'房源 ':'客户 ')+x.name+(x.kind==='p'&&x.addr?' '+x.addr:'');
-      if(text)o.logs.unshift({ts:Date.now(),t:text+(other?'〔'+label(other)+'〕':'')});
-      const po=other&&text?parseOffer(text,isRent(o.kind==='p'?o:other)):null,pid=po?(o.kind==='p'?o.id:other.id):'';
-      const dpid=other&&text&&!po&&dropSaid(text)?(o.kind==='p'?o.id:other.id):'';
-      const withOffer=c=>{if(po)c={...c,offers:offersOf(c).concat([{ts:Date.now(),pid,who:po.who,amt:po.amt,note:''}]).slice(-60)};if(dpid)c={...c,drop:{...(c.drop||{}),[dpid]:Date.now()}};return c};
-      if(other&&text)put({...(other.kind==='c'?withOffer(other):other),logs:[{ts:Date.now(),t:text+'〔'+label(o)+'〕'}].concat(other.logs||[])});
-      o.next=next;$('#lt').value='';put(o.kind==='c'?withOffer(o):o);if(S.sheet.type==='qlog')S.sheet=null;render();
-      const dr=!!dpid;
+      const {po,dr}=logBoth(o,text,next,other);
+      $('#lt').value='';if(S.sheet.type==='qlog')S.sheet=null;render();
       toast(po?'已保存，并记为一轮议价：'+(po.who==='c'?'客户出 ':'业主回 ')+po.amt:dr?'已保存，这套不再出现在在谈的单和匹配里':'已保存');
     }
     else if(a==='del'){
@@ -8990,7 +9095,7 @@ document.addEventListener('click',e=>{
     }
     else if(a==='restore'){restore(id);S.confirmDel=null;render();toast('已恢复')}
     else if(a==='purge'){
-      if(S.confirmDel===id){del(id);S.confirmDel=null;render();toast('已彻底删除')}
+      if(S.confirmDel===id){forget([S.items.get(id)]);del(id);S.confirmDel=null;render();toast('已彻底删除')}
       else{S.confirmDel=id;renderSheet()}
     }
     else if(a==='resync'){const n=syncPublic(true);toast('已同步 '+n+' 条共享内容')}
@@ -9063,6 +9168,8 @@ document.addEventListener('change',e=>{
     r.readAsText(t.files[0]);t.value='';
   }
 });
+/* Anything that still tried to save while the cloud copy was loading: say so, over whatever the page said. */
+['click','change'].forEach(t=>document.addEventListener(t,()=>{if(S.blocked){S.blocked=false;toast('正在同步云端数据，刚才那一下没有存，请稍等几秒再操作')}}));
 document.addEventListener('input',e=>{
   if(S.sheet&&S.sheet.type==='ct'&&e.target.dataset&&(e.target.dataset.ct||e.target.dataset.cti||e.target.dataset.ctr||e.target.dataset.ctfi)){ctInput(e.target);return}
   if(S.sheet&&S.sheet.type==='appt')updateAppt();
@@ -9155,7 +9262,6 @@ async function boot(){
   }else{cached=null;loadLocal();purgeOld()}
   render();
   const toLocal=()=>{if(S.wait){S.wait=false;S.viewer=false;S.items=new Map();loadLocal();purgeOld();render()}};
-  const keep=o=>o&&o.id&&(o.kind==='p'||o.kind==='c'||o.kind==='d'||o.kind==='i');
   if(!hasClaude)return;
   try{
     window.claude.use('sample').then(f=>{sampleFn=f;if(f&&f.limits)f.limits().then(l=>{S.imgMax=l&&l.images?(l.images.maxCount||1):0;if(S.imgMax&&S.sheet&&S.sheet.type==='detail')renderSheet(true)}).catch(()=>{});if(S.sheet&&(S.sheet.type==='detail'||S.sheet.type==='batch'||(S.sheet.type==='upd'&&S.upd&&!S.upd.changes&&!$('#u_text').value)))renderSheet(true)}).catch(()=>{});
@@ -9193,14 +9299,15 @@ async function boot(){
       if(S.wait&&snap.metadata.fromCache&&snap.docs.length===0)return;
       if(!snap.metadata.fromCache){clearTimeout(timer);S.info='';S.privReady=true}
       S.wait=false;
-      const m=new Map();
-      snap.docs.forEach(d=>{const raw=d.data(),o=renamed(raw);if(o!==raw)S.catFix.add(o.id);if(keep(o))m.set(o.id,o);else if(o&&o.kind==='s'&&d.id==='_settings'){applyCfg(o);try{localStorage.setItem('fy_cfg',JSON.stringify(S.cfg))}catch(e){}}});
-      S.items=m;render();trySync();
+      takeSnap(snap);render();trySync();
       if(!snap.metadata.fromCache)saveCache('owner',uid);
     },()=>{clearTimeout(timer);S.wait=false;S.info='云端读取失败，请刷新页面重试。';render()});
   }catch(e){toLocal()}
 }
 boot();
+/* Left open overnight, the phone brings the page back as it was: 今天 and 逾期 are worked out again as soon as the day has changed. */
+const newDay=()=>{if(!document.hidden&&S.day&&S.day!==todayStr())render()};
+document.addEventListener('visibilitychange',newDay);window.addEventListener('pageshow',newDay);window.addEventListener('focus',newDay);setInterval(newDay,60000);
 /* Offline on the phone: keep the app's files there (only from its own web address, not inside Claude). */
 if(!(window.claude&&window.claude.use)&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
