@@ -1364,7 +1364,7 @@ const roomTxt=(p,short)=>{if(noRooms(p))return '';const x=hbOf(p);return (isStud
 function specs(p,inList){
   const showLand=has(p.land)&&p.land&&LANDCAT.includes(p.cat);
   const rb=asRentBld(p);
-  return [roomTxt(p,inList===true),rb&&unitsTotal(p)?'共'+unitsTotal(p)+'套':'',rb&&p.shops?p.shops+'个铺位':'',p.area&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='单家')?(showLand?'建':'')+(inList?Math.round(p.area):p.area)+'㎡':'',showLand?'占地'+(inList?Math.round(p.land):p.land)+'㎡':'',p.floor&&!(inList&&asRentBld(p))&&!(inList===true&&FLAT.includes(p.cat))?(/层/.test(p.floor)?p.floor:p.floor+'层'):'',inList?'':p.orient,NODECO.includes(p.cat)?'':inList===true?(FLAT.includes(p.cat)&&p.deco?(p.deco==='毛坯'?'毛坯':'带装'):''):inList?'':p.deco,inList==='out'&&CAR_CATS.includes(p.cat)?carOf(p):'',inList==='out'?clientLand(p):'',inList==='out'&&limitOf(p)==='未确认'?'':LIMIT_SHORT[limitOf(p)]||''].filter(Boolean).join(' · ');
+  return [roomTxt(p,inList===true),rb&&unitsTotal(p)?'共'+unitsTotal(p)+'套':'',rb&&p.shops?p.shops+'个铺位':'',p.area&&!(inList&&asRentBld(p))&&!(inList===true&&p.cat==='单家')?(showLand?'建':'')+(inList===true?Math.round(p.area):p.area)+'㎡':'',showLand?'占地'+(inList===true?Math.round(p.land):p.land)+'㎡':'',p.floor&&!(inList&&asRentBld(p))&&!(inList===true&&FLAT.includes(p.cat))?(/层/.test(p.floor)?p.floor:p.floor+'层'):'',inList?'':p.orient,NODECO.includes(p.cat)?'':inList===true?(FLAT.includes(p.cat)&&p.deco?(p.deco==='毛坯'?'毛坯':'带装'):''):inList?'':p.deco,inList==='out'&&CAR_CATS.includes(p.cat)?carOf(p):'',inList==='out'?clientLand(p):'',inList==='out'&&limitOf(p)==='未确认'?'':LIMIT_SHORT[limitOf(p)]||''].filter(Boolean).join(' · ');
 }
 const yieldTxt=p=>!isRent(p)&&p.price&&p.rent?(p.rent*12/(p.price*1e4)*100).toFixed(1)+'%':'';
 const clientMeta=c=>[c.deal,c.purpose,c.cat,budgetTxt(c),c.districts,c.rooms?c.rooms+'房起':''].filter(Boolean).join(' · ');
@@ -2551,7 +2551,7 @@ function wonPick(pid,cid){
   put(o);
   const ct=progStart(S.items.get(pid),c?c.id:'',!!(c&&/按揭/.test(c.pay||'')));
   S.dtab.p='deal';openDetail(pid);render();
-  toast((c?'已记为成交：'+c.name+'。':'')+(ct?ct.said:'交易进度已开始，下一步选个预计日期'));
+  toast((c?'已记为成交：'+c.name+'。':'')+(ct?ct.said:'交易进度已开始，日期先按默认天数排好，可以改'));
 }
 /* ---------- client side of a closed deal: pick the listing he bought or rented; the listing, the client and the progress tracker all follow ---------- */
 function cwonCands(c){
@@ -3175,7 +3175,7 @@ function buyerLikes(p){
 function flawsOf(p){
   const f=[],yr=Number(p.year),fl=parseFloat(p.floor),rb=asRentBld(p),o=String(p.orient||'');
   if(rb&&p.lift==='无电梯')f.push('没有电梯');
-  else if(HOUSE.includes(p.cat)&&fl>=4&&!tagsOf(p).includes('带电梯'))f.push(fl+'层没有电梯');
+  else if(HOUSE.includes(p.cat)&&fl>=4&&p.lift==='无电梯')f.push(fl+'层没有电梯');
   if(yr>1900&&new Date().getFullYear()-yr>=20&&p.cat!=='地皮')f.push(yr+'年建成，房龄较长');
   if(!rb&&!NODECO.includes(p.cat)&&p.deco==='毛坯')f.push('毛坯，要自己装修');
   if(!rb&&/^(正)?西(北)?向?$/.test(o.trim()))f.push(o.includes('北')?'朝西北':'朝西');
@@ -3600,13 +3600,14 @@ function townFull(p){
   return !d||/^(?:佛山市?)?顺德区?$/.test(d)?'':(/^(?:禅城|南海|三水|高明|顺德)/.test(d)?'佛山市':'')+d;
 }
 /* The estate or building by name, the village or neighbourhood for the rest; never a building, flat or door number. */
+const vilHead=n=>{const m=n.match(/^([\u4e00-\u9fff]{2,5}?村)(?=$|\d|工业区|(?!(?:[大新旧中前后东南西北]?(?:街|路|巷|道)|大道|口|头|尾|边|旁|对面|附近|隔壁|前|后|委))[\u4e00-\u9fff\d]{1,8}?(?:街|路|巷|道|坊|里|围|组|队))/);return m&&!/(?:度假|农|乡|城中|本|外|同)村$|[近旁靠急售租路街巷道号]|附近|对面|单家|独栋|自建|别墅|厂房|地皮|宅基/.test(m[1])?m[1]:''};
 function sphSpot(p){
   const n=String(p.name||'').replace(/\s+/g,'').replace(/^(?:广东省)?(?:佛山市)?(?:顺德区)?/,'').replace(new RegExp('^('+TOWNS.join('|')+')(?:街道|镇)'),(m,t,i,w)=>/^(?:社区|居委|居民委)/.test(w.slice(m.length))?t:'');
   if(ESTATE.includes(p.cat)){
     const x=n.replace(/^.*?(?:路|街|巷|道)[\d一二三四五六七八九十之-]+号(?=[\u4e00-\u9fff]{3})/,''),y=x.replace(/[（(][^）)]*(?:[\d一二三四五六七八九十A-Za-z](?:栋|座|幢|房|室|楼|号)|\d{3}).*$/,'').replace(/(?:第?(?:\d+|[一二三四五六七八九十]+)|[A-Za-z]\d*)(?:栋|座|幢|号楼|单元|梯|楼).*$/,'').replace(/[A-Za-z]?\d+号(?:铺|房|之.*|\d.*)?$/,'').replace(/[A-Za-z]?\d{3,}(?:房|室)?$/,'');
     return y.length>1?y:'';
   }
-  const v=n.match(/^(.+?)(村民委员会|村民委|村委会|村委|社区居民委员会|社区居委会|居民委员会|居委会|居委|社区)/),s=v?v[1].replace(/(?:村|社区)$/,'')+(/^村/.test(v[2])?'村':'社区'):String(p.village||'').trim(),t=TOWNS.find(x=>s.startsWith(x));
+  const v=n.match(/^(.+?)(村民委员会|村民委|村委会|村委|社区居民委员会|社区居委会|居民委员会|居委会|居委|社区)/),s=v?v[1].replace(/(?:村|社区)$/,'')+(/^村/.test(v[2])?'村':'社区'):String(p.village||'').trim()||vilHead(n),t=TOWNS.find(x=>s.startsWith(x));
   return /^.居$/.test(s)?'':t&&!['','村','社区'].includes(s.slice(t.length))?s.slice(t.length):s;
 }
 /* An estate's name as the public sees it: 某某花园3栋1202 typed whole into the name box keeps its door number to the agent. */
@@ -3889,7 +3890,7 @@ function leadFact(p,F){
 function resonanceQs(p,extra){
   const r=isRent(p),rb=asRentBld(p),tg=tagsOf(p),c=p.cat,n=Number(p.rooms),R=[];
   const add=(q,a,key,tq)=>R.push({q,a,key,tq});
-  const car=(tg.includes('可入车')||p.car==='可入车')&&CAR_CATS.includes(c),gar=tg.includes('带花园')||!!p.garden,lift=p.lift==='有电梯'||tg.includes('带电梯');
+  const car=(tg.includes('可入车')||p.car==='可入车')&&CAR_CATS.includes(c),gar=tg.includes('带花园')||!!p.garden,lift=p.lift==='有电梯'||tg.includes('带电梯'),let1=!r&&(Number(p.rent)>0||tg.includes('带租约'));
   if(rb){
     if(r&&unitsTotal(p))add('厂里员工住宿，是不是每年都要到处找房？','这栋一共'+unitsTotal(p)+'套，整栋租给你','units','员工宿舍还在到处找？');
     if(!r&&Number(p.rent))add('想买一栋收租的物业，最担心的是不是租不出去？','这栋现在每月租金'+wanTxt(p.rent)+'元，租客在住','rent','最怕租不出去？');
@@ -3903,9 +3904,9 @@ function resonanceQs(p,extra){
     if(n>=3&&Number(p.area))add(r?'一家人挤一个小单间，是不是住得越来越憋屈？':'两房住了几年，是不是越来越挤？','这套'+roomTxt(p)+'，'+p.area+'㎡','rooms','两房越住越挤？');
     if(lift&&!r)add('家里老人爬楼，是不是越来越吃力？','这套有电梯','lift','老人爬楼吃力？');
   }else if(c==='公寓'){
-    if(Number(p.area))add(r?'下班不想来回跑，是不是想住近一点？':'年年搬家，是不是想有个自己的小窝？','这套'+[roomTxt(p),p.area+'㎡'].filter(Boolean).join('，'),'size',r?'想住近一点？':'想有个自己的小窝？');
+    if(Number(p.area)&&!let1)add(r?'下班不想来回跑，是不是想住近一点？':'年年搬家，是不是想有个自己的小窝？','这套'+[roomTxt(p),p.area+'㎡'].filter(Boolean).join('，'),'size',r?'想住近一点？':'想有个自己的小窝？');
   }else if(c==='写字楼'){
-    if(Number(p.area))add(r?'公司人多了，办公室是不是越坐越挤？':'年年交租，是不是想有间自己的办公室？','这间'+p.area+'㎡'+(r?'':'，买下来就是自己的'),'size',r?'办公室越坐越挤？':'想有间自己的办公室？');
+    if(Number(p.area)&&!let1)add(r?'公司人多了，办公室是不是越坐越挤？':'年年交租，是不是想有间自己的办公室？','这间'+p.area+'㎡'+(r?'':'，买下来就是自己的'),'size',r?'办公室越坐越挤？':'想有间自己的办公室？');
   }else if(c==='厂房'){
     if(Number(p.power))add('找厂房，最怕的是不是电不够用？','这个配电'+p.power+'千瓦','power','最怕电不够？');
     if(Number(p.height))add('货要叠高，层高够不够是不是最关键？','这个层高'+p.height+'米','height','层高够不够？');
@@ -4886,7 +4887,7 @@ function phonesIn(t){return [...String(t).matchAll(PHONE_RE)].map(m=>m[2].replac
 /* A person's name: a few characters ending in 生/太/小姐… right before a phone number, or standing on its own. */
 const ROLE_NM=new RegExp('(?:客户|租客|买家|业主|房东|联系人|找)\\s*[:：]?\\s*((?:小|阿|老)[一-龥])(?![一-龥])'),NICK_TEL=/(?:^|[^一-龥])((?:小|阿|老)[一-龥])\s*[:：,，]?\s*1[3-9]\d/;
 function nameIn(t){
-  const s=String(t),clean=x=>{x=x.replace(/^(?:业主|房东|联系人|客户|老板|微信名称?|微信)/,'');return x.length>=2?x:''};
+  const s=String(t),clean=x=>{x=x.replace(/^(?:业主|房东|屋主|卖家|买家|租客|联系人?|客户|老板|微信名称?|微信|找)/,'');return x.length>=2?x:''};
   const near=s.match(new RegExp('(^|[^一-龥])([一-龥]{1,4}?'+HON+')\\s*[:：,，]?\\s*1[3-9]\\d'));
   if(near&&clean(near[2]))return clean(near[2]);
   const m=s.match(new RegExp('(^|[^一-龥])([一-龥]{1,4}?'+HON+')(?![一-龥])'));
@@ -4923,7 +4924,7 @@ function salePriceIn(t,upd){
   /* In a follow-up note ("张小姐出价135万，业主没答应", "隔壁卖了130万") the figures of other people are not this listing's price. */
   if(upd)s=(s.match(/[^，,。；;！!？?\n]+[，,。；;！!？?\n]*/g)||[]).filter(x=>!/客户|买家|买方|出价|还价|出到|给到|预算|隔壁|楼上|楼下|对面|邻居|别人|人家|同小区|同村|评估|核价|成交|卖了|卖出|可以?贷/.test(x)).join('');
   const W='\\s*(\\d+(?:\\.\\d+)?)\\s*(?:万|[wW](?![a-zA-Z]))(?!\\s*(?:\\/|每|一个?)\\s*(?:月|年|平|方|㎡|m))';
-  const NOT=/(底价|底|原价|发票|首付|首期|欠|余额|贷款|按揭|供楼|定金|订金|佣金|月租|租金|年租|租|月收|月入|现收|年收|收入|税|单价|均价|装修|补地价|成本|评估|核价|花了?|月供)[^\d]{0,4}$/;
+  const NOT=/(底价|底|心理价位?|原价|发票|首付|首期|欠|余额|贷款|按揭|供楼|定金|订金|佣金|月租|租金|年租|租|月收|月入|现收|年收|收入|税|单价|均价|装修|补地价|成本|评估|核价|花了?|月供)[^\d]{0,4}$/;
   const all=re=>[...s.matchAll(new RegExp(re+W,'g'))].filter(m=>!NOT.test(s.slice(Math.max(0,m.index-6),m.index+1))).map(m=>m[1]);
   /* What the text says is the price now ("原价115万 现价108万", "从150万降到138万") comes first, then a figure named as the price, then the first plain one. */
   const now=all('(?:降到|降至|降价到|减到|减至|调到|改到|改成|改为|现价|现在|现售|现卖|现|最新价|新价)(?:只要|只卖|卖|是|为|[:：])?');if(now.length)return now[now.length-1];
@@ -4931,7 +4932,7 @@ function salePriceIn(t,upd){
   /* "叫价168", "从320降到288": said without 万, only straight after a price word, and never where the text talks about a rent of that size. */
   const lease=/出租|招租|放租|月租|租金|押\s*[一二两三1-3]\s*付|(?:\/|每|一个)\s*月/.test(s),most=/厂房|地皮|整栋|别墅|商铺|写字楼|出租屋|＿/.test(s)?20000:2000;
   const bare=()=>{
-    const re=new RegExp('(降到|降至|降价到|减到|减至|减价到|现价|现售|现卖|售价|总价|报价|放价|要价|开价|叫价|挂牌价?|卖价|价格|一口价|实收|售|卖)\\s*(?:大概|大约|约|是|为|[:：])*\\s*(\\d{2,5}(?:\\.\\d+)?)(?![\\d.]|\\s*(?:万|[wW]|元|块|千|平|方|㎡|m|房|室|厅|楼|层|年|月|日|号|个|天|岁|%|％|成|折|套|间|分|公里|米|栋|座|巷|路|期|度|人|\\/|-|~|到|至|:|：))','g');
+    const re=new RegExp('(降到|降至|降价到|减到|减至|减价到|现价|现售|现卖|售价|总价|报价|放价|要价|开价|叫价|挂牌价?|卖价|价格|一口价|实收|售|卖|(?:^|[\\s，,；;])报)\\s*(?:大概|大约|约|是|为|[:：])*\\s*(\\d{2,5}(?:\\.\\d+)?)(?![\\d.]|\\s*(?:万|[wW]|元|块|千|平|方|㎡|m|房|室|厅|楼|层|年|月|日|号|个|天|岁|%|％|成|折|套|间|分|公里|米|栋|座|巷|路|期|度|人|\\/|-|~|到|至|:|：))','g');
     const L=[...s.matchAll(re)].filter(m=>!NOT.test(s.slice(Math.max(0,m.index-6),m.index)+m[1])&&!/[已未没不]$/.test(s.slice(0,m.index))&&Number(m[2])>=20&&Number(m[2])<=(lease?999:most));
     const d=L.filter(m=>/^(?:降|减|现)/.test(m[1]));return d.length?d[d.length-1][2]:L.length?L[0][2]:'';
   };
@@ -4987,8 +4988,8 @@ function tagsIn(t){const s=String(t);return TAG_WORDS.filter(x=>saysYes(s,x[1]))
 /* "顺德区勒流", "大良街道": the district and town alone, which 区域 already says. */
 const REGION='(?:广东省?)?(?:佛山市?)?(?:顺德区?)?(?:(?:'+TOWNS.join('|')+')(?:街道|镇)?)?',onlyTown=n=>{const x=String(n||'').replace(/\s+/g,'');return !!x&&new RegExp('^'+REGION+'$').test(x)};
 const PLACE_END='(?:居委会|村委会|社区|新村|村口|村|大道|路|街|巷|坊|里|围|涌|花园|苑|园|城|湾|府|庭|轩|阁|邨|公馆|广场|大厦|小区|名都|山庄|工业区|工业园|产业园|市场|塘|岗|基|沙|埠)';
-const ADDR_TOK=/^(?:[A-Za-z]?\d{1,4}\s*(?:座|栋|幢|号楼|单元|号)(?!线)\S*|\d{1,3}-\d{3,4})$/;
-const splitNo=h=>{const m=h.match(/^(.*?[^\d一二三四五六七八九十])((?:\d+|[A-Za-z]\d*)\s*(?:号|座|栋|幢|号楼|单元|-\d+).*)$/);return m?{name:m[1].trim(),addr:m[2].trim().replace(/整栋$/,'')}:{name:h,addr:''}};
+const ADDR_TOK=/^(?:(?:[A-Za-z]|[A-Za-z]?\d{1,4})\s*(?:座|栋|幢|号楼|单元|号)(?!线)\S*|\d{1,3}-\d{3,4})$/;
+const splitNo=h=>{const m=h.match(/^(.*?[^\d一二三四五六七八九十])((?:\d+|[A-Za-z]\d*)\s*(?:号|座|栋|幢|号楼|单元|-\d+).*)$/);if(m)return {name:m[1].trim(),addr:m[2].trim().replace(/整栋$/,'')};/* 某某大厦1206 */const n=h.match(new RegExp('^(.*(?:'+PLACE_END+'|中心|国际|大楼|时代))(\\d{3,4}(?:房|室)?)$'));return n?{name:n[1].trim(),addr:n[2]}:{name:h,addr:''}};
 /* Where the listing is. The opening words usually say it; when they are only the town, or not a place at all, the address is looked for in the rest: "地皮 顺德区勒流 某某居委会某某路5号 国有出让…". */
 /* "某某 138… 商品房 顺德区勒流 某某湾2座2406 …": who to call comes first and the place after. Only when the rest names a place of its own; in "某某花园 138…" the first word stays the place. */
 function placeIn(block){
@@ -5000,11 +5001,13 @@ function placeAt(block){
   const r=placeHead(block),T=String(block||'').replace(/(?:地址|位置|坐落|地点)\s*[:：]\s*/g,' ').split(/[\s，,；;。|｜、]+/).filter(Boolean);
   if(!r.name||onlyTown(r.name)){
     const bare=x=>x.replace(new RegExp('^'+REGION),''),no=/近|旁|对面|门前|门口|附近|靠|邻|步行|距|走|学校|小学|中学|幼儿园|万|方|㎡|元|证|微信|电话|出让|划拨|流转|^(?:带|有|送|配|含|可|前后|私家|入户|独立|[大小]花园)/,vs=((S.cfg&&S.cfg.vs)||[]).map(v=>String(v).replace(/(村|居|社区)$/,'')).filter(v=>v.length>=2),
+      /* 单元、万科、东方…: the 元、万、方 in them are not money or size. */
+      num=x=>no.test(x.replace(/单元|万(?:科|达|家|象|和|华|豪|福|兴|利|隆|汇|城|悦)|[东南西北四元]方|方圆|元邦|元亨/g,'')),
       k=r.name?T.findIndex(x=>x.replace(/\s+/g,'')===r.name.replace(/\s+/g,'')):-1,next=k>=0?T[k+1]||'':'',
-      soft=x=>x.length>=2&&x.length<=30&&!no.test(x)&&(/^[一-龥·]{2,12}(?:[A-Za-z]|[A-Za-z]?\d{1,3})(?:座|栋|幢|号楼|单元)/.test(x)||new RegExp(PLACE_END+'(?:[一二三四五六七八九十\\dA-Za-z].*)?$').test(x)||vs.some(v=>x.startsWith(v)&&x.length<=v.length+2)),
-      hard=x=>x.length>=4&&x.length<=30&&!no.test(x)&&(/居委会|村委会|(?:路|街|巷|大道|坊|围|里|村|社区|横)[^\s]{0,6}\d+\s*号/.test(x)||/(?:花园|苑|小区|新村|大厦|公馆|工业区|工业园|产业园|广场|豪庭|名都|山庄)(?:[一二三四五六七八九十\dA-Za-z].*)?$/.test(x)),
+      soft=x=>x.length>=2&&x.length<=30&&!num(x)&&(/^[一-龥·]{2,12}(?:[A-Za-z]|[A-Za-z]?\d{1,3})(?:座|栋|幢|号楼|单元)/.test(x)||new RegExp(PLACE_END+'(?:[一二三四五六七八九十\\dA-Za-z].*)?$').test(x)||vs.some(v=>x.startsWith(v)&&x.length<=v.length+2)),
+      hard=x=>x.length>=4&&x.length<=30&&!num(x)&&(/居委会|村委会|(?:路|街|巷|大道|坊|围|里|村|社区|横)[^\s]{0,6}\d+\s*号/.test(x)||/(?:花园|苑|小区|新村|大厦|公馆|工业区|工业园|产业园|广场|豪庭|名都|山庄)(?:[一二三四五六七八九十\dA-Za-z].*)?$/.test(x)),
       /* "商品房 顺德区勒流 某某君兰 102方": right after the town, for a flat, stands the estate, whatever its last word. */
-      est=x=>/^[一-龥·]{3,12}$/.test(x)&&/商品房|公寓|写字楼/.test(block)&&!no.test(x)&&!catIn(x)&&!/装|电梯|朝|房|厅|层|楼|国有|集体|宅基|产权|自住|空置|出租|出售|急|可|满|租|钥匙|密码|价|面积|占地|建筑|业主|客户|诚心|随时|看房/.test(x),
+      est=x=>/^[一-龥·]{3,12}$/.test(x)&&/商品房|公寓|写字楼/.test(block)&&!num(x)&&!catIn(x)&&!/装|电梯|朝|房|厅|层|楼|国有|集体|宅基|产权|自住|空置|出租|出售|急|可|满|租|钥匙|密码|价|面积|占地|建筑|业主|客户|诚心|随时|看房/.test(x),
       hit=soft(next)||est(next)?next:T.find(hard);
     if(hit){const x=splitNo(bare(hit)||hit);r.name=x.name;r.addr=x.addr;if(hit===next)r.sure=1}
   }
@@ -5019,14 +5022,14 @@ function placeHead(block){
   let first=String(block).split('\n').map(x=>x.trim()).find(Boolean)||'';
   first=first.replace(/[\u2600-\u27BF\uFE0F\u200D]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g,' ').trim();
   first=first.replace(/^\s*(?:\d{1,2}\s*[.、．)）]|[①-⑳]|[【\[(（]?(?:出售|出租|急售|笋盘|放售|招租|推荐|房源)[】\])）]?|[★◆●■▲•·*#]+)[\s:：]*/,'').replace(/^[【\[(（]|[】\])）]/g,' ').trim();
-  first=first.replace(/^(?:地址|位置|坐落|地点|小区|楼盘|楼盘名称|小区名称|房源名称)\s*[:：]\s*/,'');
+  first=first.replace(/^[\s！!，,。.~～…·]+/,'').replace(/^(?:地址|位置|坐落|地点|小区|楼盘|楼盘名称|小区名称|房源名称)\s*[:：]\s*/,'');
   /* "商铺出售 长堤路88号": the kind of place comes before where it is. */
   first=first.replace(/^(?:(?:急卖|急售|急放|急转|急租|笋盘|靓盘|诚心卖|降价)[！!，,。\s]*)+/,'').replace(/^(?:整栋)?(?:独栋别墅|联排别墅|别墅|单家|自建房|商品房|公寓|写字楼|出租屋|独立厂房|商品厂房|厂房|仓库|商铺|铺位|地皮)?(?:出售|出租|急售|招租|放租|放售|转让)?[\s:：,，]+/,'').trim();
   const re=/\s|[，,；;：:｜|]|(?:独栋|联排|别墅|单家|自建房|商品房|出租屋|收租楼|独立厂房|商品厂房|厂房|仓库|写字楼|商铺|铺位|铺面|店面|地皮|宅基地|[一1][块幅]地|国有出让|国有划拨|国有土地|国有|集体|出售|出租|急售|占地|建筑|面积|售价|总价|价格|月租|租金)|[0-9一二两三四五六七八九十]+\s*(?:万|房|室|元|千瓦|kva|kVA|层)/g;
   let stop=-1,hit;
   while((hit=re.exec(first))){if(/^[0-9一二两三四五六七八九十]/.test(hit[0])&&hit.index>0&&/[-0-9A-Za-z]/.test(first[hit.index-1]))continue;stop=hit.index;break}
   let head=(stop>0?first.slice(0,stop):stop===0?'':first).trim();
-  head=head.replace(/(独栋别墅|联排别墅|别墅|单家|商品房|出租屋|独立厂房|商品厂房|厂房|写字楼|商铺|地皮)$/,'').replace(/(临街|临路|整栋|笋盘|急售|靓盘)+$/,'').trim();
+  head=head.replace(/(独栋别墅|联排别墅|别墅|单家|商品房|出租屋|独立厂房|商品厂房|厂房|写字楼|商铺|地皮)$/,'').replace(/(临街|临路|整栋|笋盘|急售|靓盘|电梯)+$/,'').trim();
   if(head.length<2||/^\d+(?:\.\d+)?\s*(?:平|方|㎡|m)/.test(head)||/^(?:带|送|有|近|可|不|急|业主|房东|面积|价|约|每|单价)/.test(head))return {name:'',addr:''};
   return splitNo(head);
 }
@@ -5108,7 +5111,7 @@ function localListing(text,opt){
   else if(!opt.upd&&HALLY(cat)&&!HOUSE.includes(cat)&&studioIn(t)){r.rooms='0';const h=t.match(/(\d)\s*厅/),b=t.match(/(\d)\s*(?:卫|厕)(?!生)/);if(h)r.halls=h[1];if(b)r.baths=b[1]}
   if(opt.upd||!r.cat||r.cat==='出租屋'||r.cat==='厂房')Object.assign(r,kindsIn(raw));
   if(!opt.upd&&r.cat==='出租屋'){const un=unitsIn(raw,UT.some(x=>r[x[0]]));if(un)r.units=un}
-  const frac=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:层|楼|F)?/i),lou=t.match(/(\d{1,2})\s*楼(?!盘|梯|层)/),fl=t.match(/(\d)\s*层\s*(半)?/);
+  const frac=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:层|楼|F)?/i),lou=t.match(/(\d{1,2})\s*楼(?!盘|梯|层)/),fl=t.match(/(?:^|[^\d.])([1-9])\s*层(?!高)\s*(半)?/);
   if(r.cat==='出租屋'){const sp=firstNum(t,/(\d{1,2})\s*(?:个|间|格|卡)\s*(?:铺位|商铺|铺)/);if(sp)r.shops=sp}
   const f3=t.match(/(\d{1,2})\s*(?:楼|层)\s*[，,、（(]?\s*(?:总共|一共|共|总高|总)\s*(\d{1,2})\s*(?:层|楼)/),f4=f3?null:t.match(/(?:总共|一共|共|总高|总)\s*(\d{1,2})\s*(?:层|楼)\s*[，,、]?\s*(?:在|第)?\s*(\d{1,2})\s*(?:楼|层)/);
   if(f3&&Number(f3[1])<=Number(f3[2]))r.floor=f3[1]+'/'+f3[2];else if(f4&&Number(f4[2])<=Number(f4[1]))r.floor=f4[2]+'/'+f4[1];
@@ -5122,12 +5125,12 @@ function localListing(text,opt){
   const ht=firstNum(t,cat==='厂房'?/(?:层高|首层高|高度|高)\s*(?:约)?\s*(\d{1,2}(?:\.\d+)?)\s*(?:米|m(?!²|2))/:/层高\s*(\d+(?:\.\d+)?)\s*(?:米|m)/);if(ht)r.height=ht;
   else if(/厂房|商铺|写字楼/.test(cat||'')){const h2=firstNum(t,/(?:层高|滴水)\s*(?:高度?)?\s*(?:约|有|[:：])*\s*(\d{1,2}(?:\.\d+)?)(?![\d.]|\s*(?:层|楼|万|方|平|年|月))/);if(h2>=2&&h2<=30)r.height=h2}
   const fr=firstNum(t,/容积率\s*(?:约|是|为|[:：])?\s*(?:\d(?:\.\d+)?\s*[-~至到]\s*)?(\d(?:\.\d+)?)/);if(fr)r.far=fr;
-  const lt=t.match(/集体流转|集体合同|宅基地|国有划拨|国有出让|集体/);if(lt)r.landType=lt[0];
+  const lt=t.match(/集体流转|集体合同|宅基地|国有划拨|国有出让|集体/)||(cat==='厂房'?t.match(/国有(?:土地)?证/):null);if(lt)r.landType=/证$/.test(lt[0])?'国有土地证':lt[0];
   /* Who may buy, as it is written. */
   if(/一户一宅/.test(t)&&/(?:只|仅)?限本村/.test(t))r.restrict='限本村且一户一宅';
   else if(/(?:外村|外镇|外地|外人|任何人|谁)(?:人|户口|户籍)?(?:也|都)?(?:可以?|能)(?:买|过户)(?!\s*(?:吗|么|嘛|不|\?|？))|不限(?:户口|户籍|本村|资格)/.test(t))r.restrict='不限';
   else if(/(?:只|仅)?限(?:卖)?本村|(?:只|仅)(?:能|可以?)?卖(?:给)?本村|(?:只有)?本村(?:人|村民|户口|户籍)才(?:能|可以?)买/.test(t))r.restrict='限本村村民';
-  const fp=firstNum(t,/底价\s*(?:是|为|降到|降至|减到|调到|改到|改成|改为|现在|大概|大约|约|可以到|[:：])*\s*(\d+(?:\.\d+)?)/);if(fp)r.floorPrice=fp;
+  const fp=firstNum(t,/(?:底价|心理价位?)\s*(?:是|为|降到|降至|减到|调到|改到|改成|改为|现在|大概|大约|约|可以到|[:：])*\s*(\d+(?:\.\d+)?)/);if(fp)r.floorPrice=fp;
   else{const f2=firstNum(t,/(?:^|[^一-龥])(?:业主)?底\s*[:：]?\s*(\d{2,5}(?:\.\d+)?)(?!\d|\s*(?:楼|层|号|月|年|日|座|栋|方|平|㎡))/);if(f2)r.floorPrice=f2}
   const bp=firstNum(t,/发票(?:价)?\s*(?:是|为)?\s*(\d+(?:\.\d+)?)\s*万/);if(bp)r.buyPrice=bp;
   const la=loanLeft(t);if(la){r.loanAmt=la.v;r.loan='有按揭未还清'}
@@ -5212,7 +5215,7 @@ function localClient(t,opt){
     /* "大良三房 150以内", "280内": a bare figure with 以内 after it is the budget. */
     if(!r.bmax&&!r.bmin){const m=[...s.matchAll(/(?:^|[^\d.])(\d{2,4})\s*(?:以内|以下|之内|左右|上下|内(?=$|[\s，,。；;、]))/g)].find(x=>big(x[1])&&!skip.test(s.slice(Math.max(0,x.index-7),x.index+1))&&!/(?:楼龄|年龄|面积|占地|建筑|离|走路|电)[^，,。；;\s]{0,3}$/.test(s.slice(Math.max(0,x.index-7),x.index+1)));if(m)r.bmax=m[1]}
   }
-  const s0=nearInd(s),ind=/工业用地/.test(s0),cats=[...new Set(CAT_WORDS.filter(x=>x[1].test(s0)).map(x=>x[0]))].filter(x=>!(ind&&x==='地皮'&&!/地皮|空地|宅基地/.test(s0))),fx=facIn(s);if(!cats.length&&/(?:买|租|找|要|看)(?:个|间|1间|一间)?(?:临街|街)?铺(?!地|砖)/.test(s))cats.push('商铺');if(/商业(?:物业|用房|房产)|(?:买|找|看|要)(?:个|套|间|些|点)?商业(?!街|区|中心|广场)/.test(s)&&!cats.some(x=>BIZ_CATS.includes(x)))cats.push('商业');if(cats.length)r.cat=cats.map(x=>x==='厂房'&&fx?fx:x).join('、');
+  const s0=nearInd(s).replace(/(?:带|有|要)[^，,。；;\s\d]{0,4}花园/g,' '),ind=/工业用地/.test(s0),cats=[...new Set(CAT_WORDS.filter(x=>x[1].test(s0)).map(x=>x[0]))].filter(x=>!(ind&&x==='地皮'&&!/地皮|空地|宅基地/.test(s0))),fx=facIn(s);if(!cats.length&&/(?:买|租|找|要|看)(?:个|间|1间|一间)?(?:临街|街)?铺(?!地|砖)/.test(s))cats.push('商铺');if(/商业(?:物业|用房|房产)|(?:买|找|看|要)(?:个|套|间|些|点)?商业(?!街|区|中心|广场)/.test(s)&&!cats.some(x=>BIZ_CATS.includes(x)))cats.push('商业');if(cats.length)r.cat=cats.map(x=>x==='厂房'&&fx?fx:x).join('、');
   const towns=TOWNS.filter(x=>s.includes(x));if(towns.length)r.districts=towns.join('、');
   const rm=firstNum(s,/(?:换|买|要|找|想住|考虑)[^，,。；;\d]{0,4}(\d)\s*(?:房|室)/)||firstNum(s,/(?:^|\D)(\d)\s*(?:房|室)/);if(rm&&Number(rm)<=5)r.rooms=rm;
   const ar=s.match(new RegExp('(\\d+)\\s*'+UNIT_AREA+'?\\s*(?:-|到|至|~)\\s*(\\d+)\\s*'+UNIT_AREA)),am=s.match(new RegExp('(\\d+)\\s*'+UNIT_AREA+'\\s*(?:以上|起)'));
@@ -5225,6 +5228,12 @@ function localClient(t,opt){
   const sch=schoolsIn(raw,false);if(sch){r.school=sch;if(!r.purpose&&/读|学位|入学|上学/.test(s))r.purpose='学位'}
   if(/不要|不考虑|不想要/.test(s)){const m=s.match(/(?:不要|不考虑|不想要)([^，,。；;\n]{1,20})/);if(m)r.avoid=m[1]}
   const tg=clientTagsIn(s);if(tg.length)r.tags=tg;
+  /* "要国有土地证", "有固化额", "一户一宅". */
+  if(!rentNeed){
+    const gy=/(?:要|必须|只要|得)(?:是|有)?(国有土地证|国有出让|国有划拨|国有证?|集体合同|集体流转)/.exec(s);if(gy)r.landReq=/^国有证?$/.test(gy[1])?'国有出让、国有土地证':gy[1];
+    if(/固化额/.test(s))r.quota=/(?:没有?|无|冇)[^，,。；;]{0,3}固化额|固化额[^，,。；;]{0,2}(?:没有?|无)/.test(s)?'没有':/(?:有|带)[^，,。；;]{0,3}固化额|固化额[^，,。；;]{0,2}有/.test(s)?'有':'待查';
+    const oh=oneHouseIn(raw);if(oh)r.oneHouse=oh;
+  }
   return r;
 }
 /* A client's must-haves in free text ("要电梯、可入车"); "不要临街" is not one. */
@@ -5249,7 +5258,7 @@ function splitClients(text){
   return t.split(/\n\s*\n+/).map(x=>x.trim()).filter(Boolean).flatMap(para=>{
     const L=para.split('\n').map(x=>x.trim()).filter(Boolean);
     if(L.length<2||!clientHead(L[0])||L.filter(l=>clientHead(l)).length<2)return splitLines(para);
-    const out=[];L.forEach(l=>{if(clientHead(l)||!out.length)out.push(l);else out[out.length-1]+='\n'+l});return out;
+    const out=[];L.forEach(l=>{if(clientHead(l)||!out.length||/^\s*1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)\s*[^\s]/.test(l)&&phonesIn(out[out.length-1]).length)out.push(l);else out[out.length-1]+='\n'+l});return out;
   });
 }
 /* Nothing pasted may vanish without a word: whoever has no name and no phone but does say what he wants is kept, the rest is shown as not recognised. */
@@ -5303,6 +5312,9 @@ function cleanClient(x){
 const BF_SELF=['lift','key','mood','tax','car','loan','hukou','coOwner','auth','inclFurn','mgmt'],
   BF_P=['units','name','addr','deal','cat','fac','rooms','halls','baths','area','land','price','owner','ownerPhone','floor','orient','deco','restrict','status','shared','note'],
   BF_C=['name','phone','deal','stage','purpose','cat','bmin','bmax','districts','rooms','pay','timeline','note'];
+/* A box's name without its unit, and the unit: '供楼余额 万' is 供楼余额 and 万, so a figure reads 20万. */
+function labUnit(f,rent){const L=String(f.l).replace(/（.*$/,'').trim(),m=L.match(/^(.+?)\s+(最少|最多)?\s*(万|元\/月|元\/㎡|元|㎡|米|千瓦|套数|个数)$/);return [m?m[1]+(m[2]||''):L,f.u?(rent?'元/月':'万'):m?m[3].replace(/数$/,''):f.k==='units'?'套':'']}
+const numU=(v,u)=>(u&&Number(v)>=10000?Number(v).toLocaleString():v)+u;
 function bExtra(o,isC){
   const skip=isC?BF_C:BF_P;
   const L0=(isC?CF:PF).filter(f=>!skip.includes(f.k)&&has(o[f.k])&&String(o[f.k])!=='').map(f=>{
@@ -5310,13 +5322,13 @@ function bExtra(o,isC){
     if(f.k==='district')return ['',town(o)||v];
     if(f.k==='only5')return ['',v==='是'?'满五唯一':'不是满五唯一'];if(f.k==='over2')return ['',v==='是'?'满二':'没满二'];
     if(BF_SELF.includes(f.k))return ['',v];
-    const L=String(f.l).replace(/（.*$/,'').trim(),m=L.match(/^(.+?)\s+(最少|最多)?\s*(万|元\/月|元|㎡|米|千瓦|套数|个数)$/),u=f.u?(isRent(o)?'元/月':'万'):m?m[3].replace(/数$/,''):'';
-    const lab={floorPrice:'底价',loanAmt:'还欠',rent:'现月租',contactPhone:'联系电话',keyCode:'钥匙/密码'}[f.k]||(m?m[1]+(m[2]||''):L.replace(/\s*\/.*$/,''));
+    const [L,u]=labUnit(f,isRent(o));
+    const lab={floorPrice:'底价',loanAmt:'还欠',rent:'现月租',contactPhone:'联系电话',keyCode:'钥匙/密码'}[f.k]||L.replace(/\s*\/.*$/,'');
     return [lab,(f.t==='num'&&Number(v)>=10000?Number(v).toLocaleString():v)+u];
   });
   return L0.concat(!isC&&!isRent(o)?(o._v||[]).map(x=>[valName(x),x.v+'万']):[]);
 }
-const bMiss=(o,isC)=>!isC&&onlyTown(o.name)?['地址'].concat(bMiss({...o,name:'-'})):isC?[!has(o.phone)&&'电话',!budgetTxt(o)&&'预算',!o.districts&&'区域',!o.cat&&!o.rooms&&'想要什么房'].filter(Boolean):[!has(o.price)&&'价格',!o.cat&&'分类',!has(o.area)&&!has(o.land)&&'面积',o.cat&&HALLY(o.cat)&&noRooms(o)&&'几房',o.cat==='出租屋'&&!unitsTotal(o)&&'套数',!o.ownerPhone&&!o.contactPhone&&'业主电话'].filter(Boolean);
+const bMiss=(o,isC)=>!isC&&onlyTown(o.name)?['地址'].concat(bMiss({...o,name:'-'})):isC?[!has(o.phone)&&'电话',!budgetTxt(o)&&!o.umax&&'预算',!o.districts&&'区域',!o.cat&&!o.rooms&&'想要什么房'].filter(Boolean):[!has(o.price)&&'价格',!o.cat&&'分类',!has(o.area)&&!has(o.land)&&'面积',o.cat&&HALLY(o.cat)&&noRooms(o)&&'几房',o.cat==='出租屋'&&!unitsTotal(o)&&'套数',!o.ownerPhone&&!o.contactPhone&&'业主电话'].filter(Boolean);
 function bRow(x,i,main,ex){
   const o=x.o,isC=o.kind==='c',ml=main(o).filter(Boolean).join(' · '),said=ml.split(/ · | /),fx=bExtra(o,isC).filter(y=>y[0]||!said.includes(String(y[1]))),ms=bMiss(o,isC),no=isC?o.phone:o.addr;
   return `<div class="brow"><label class="bck"><input type="checkbox" data-bsel="${i}"${x.on?' checked':''} aria-label="导入${esc(o.name)}"></label><button class="mid bbody" data-act="bed" data-i="${i}" aria-label="改${esc(o.name)}"><span class="t">${esc(o.name)}${no?`<small>${esc(no)}</small>`:''}<i>改</i></span><span class="m">${segs(ml)}</span>${fx.length?`<span class="bfx">${fx.map(y=>`<span>${y[0]?`<i>${esc(y[0])}</i>`:''}${esc(y[1])}</span>`).join('')}</span>`:''}${ms.length?`<span class="bms">没认到：${esc(ms.join('、'))}</span>`:''}${o.note?`<span class="m bnt">备注：${esc(o.note)}</span>`:''}${ex.filter(Boolean).join('')}</button></div>`;
@@ -6039,7 +6051,7 @@ function taxHTML(p){
     ${sel('x_src','房产来源',SRC_OPTS.map(x=>[x,x||'未填']),p.src||t.src||'')}
     <label class="fld" for="x_inv"><span id="x_invl">${invLabel(p.src||t.src||'')}</span><input id="x_inv" type="number" inputmode="decimal" step="any" value="${v(p.buyPrice)}"></label>
     <label class="fld" for="x_area"><span>面积 ㎡</span><input id="x_area" type="number" inputmode="decimal" step="any" value="${v(t.area,p.area)}"></label>
-    ${bz?`<label class="fld" for="x_bd"><span>发票日期（当初买入）</span><input id="x_bd" type="date" value="${v(t.bd,p.certDate)}"></label>`:sel('x_n','买家第几套',[['1','首套（家庭唯一）'],['2','二套（改善）'],['3','三套及以上']],t.n||'1')+sel('x_o2','满 2 年',[['是','是'],['否','否']],p.over2==='否'?'否':'是')+sel('x_o5','满五唯一',[['否','否'],['是','是']],p.only5==='是'?'是':'否')}
+    ${bz?`<label class="fld" for="x_bd"><span>发票日期（当初买入）</span><input id="x_bd" type="date" value="${v(t.bd,p.certDate)}"></label>`:sel('x_n','买家第几套',[['1','首套（家庭唯一）'],['2','二套（改善）'],['3','三套及以上']],t.n||'1')+sel('x_o2','满 2 年',[['是','是'],['否','否']],p.over2==='否'?'否':'是')+sel('x_o5','满五唯一',[['否','否'],['是','是']],p.only5==='是'||!p.only5&&tagsOf(p).includes('满五唯一')?'是':'否')}
     <label class="fld" for="x_books"><span>权证本数</span><input id="x_books" type="number" inputmode="numeric" value="${v(t.books,1)}"></label>
     <label class="fld" for="x_deed"><span>上手契税 元（可不填）</span><input id="x_deed" type="number" inputmode="decimal" step="any" value="${v(t.deed)}"></label>
     <label class="fld" for="x_int"><span>${bz?'有发票的费用 元（可不填）':'利息 元（可不填）'}</span><input id="x_int" type="number" inputmode="decimal" step="any" value="${v(t.int)}"${bz?' placeholder="如 装修、中介费"':''}></label>
@@ -6268,24 +6280,32 @@ function pickOpts(kind,other,cur){
 }
 /* 约看房: the one listing that fits this client, already chosen (user, 2026-12-26). Not when a viewing of it is booked: saving would move that one. */
 const onlyFit=c=>{const m=c&&c.kind==='c'?allMatched(c):[];return m.length===1&&!apptsOf(c).some(a=>a.pid===m[0].id&&!a.done)?m[0].id:''};
+/* 记出价: the one client who fits this listing and has not bargained over it yet, already chosen (user, 2026-12-27). */
+const onlyCli=p=>{const m=p&&p.kind==='p'?clients().filter(c=>cActive(c)&&score(c,p)>0&&!offersOf(c).some(x=>x.pid===p.id)):[];return m.length===1?m[0].id:''};
+/* The same from the client's side: the one listing that fits and has not been bargained over yet. */
+const onlyProp=c=>{const m=c&&c.kind==='c'?allMatched(c).filter(p=>pActive(p)&&!offersOf(c).some(x=>x.pid===p.id)):[];return m.length===1?m[0].id:''};
+const offerNote=A=>A.lead==='c'?'这位客户对得上、又还没议过价的只有这一套，先选好了，可以改。':'对得上这套、又还没议过价的只有这一位，先选好了，可以改。';
+const offerUnit=p=>'金额（'+(p?isRent(p)?'元/月':'万':'万；出租填元/月')+'）';
 const pickSel2=(id,kind,other,cur)=>`<label class="fld" for="${id}"><span>${kind==='p'?'房源':'客户'}</span><select id="${id}">${pickOpts(kind,other,cur)}</select></label>`;
 /* Choosing one side re-sorts the other; what is already chosen there stays. */
 function pickSync(t){
   const m=/^([ao])_([cp])$/.exec(t.id||'');if(!m)return;
   const o=$('#'+m[1]+'_'+(m[2]==='c'?'p':'c'));if(!o)return;
-  const x=S.items.get(t.value),A=m[1]==='a'&&S.appt;let v=o.value;
-  /* A listing filled in for the client goes with the client; one picked by hand stays. */
-  if(A){if(m[2]==='p')A.auto='';else if(!v||v===A.auto)v=A.auto=onlyFit(x);const n=$('#a_only');if(n)n.hidden=!A.auto}
+  const x=S.items.get(t.value),ap=m[1]==='a',A=ap?S.appt:S.offer;let v=o.value;
+  /* A listing filled in for the client goes with the client (in 记出价, a client with the listing); one picked by hand stays. */
+  if(A){if(m[2]!==(ap?'c':A.lead))A.auto='';else if(!v||v===A.auto)v=A.auto=ap?onlyFit(x):A.lead==='c'?onlyProp(x):onlyCli(x);const n=$('#'+m[1]+'_only');if(n)n.hidden=!A.auto}
   o.innerHTML=pickOpts(m[2]==='c'?'p':'c',x,v);
+  const lb=!ap&&$('#o_lab');if(lb)lb.textContent=offerUnit(S.items.get($('#o_p').value));
 }
 function offerHTML(){
   const A=S.offer,p=S.items.get(A.pid);
   return `<div class="sh-head"><div><h3>记出价或回价</h3><p>哪位客户、哪套房、这一轮谁出的价</p></div></div>
   <div class="fgrid">${pickSel2('o_c','c',p,A.cid)}${pickSel2('o_p','p',S.items.get(A.cid),A.pid)}
     <label class="fld" for="o_who"><span>这一轮</span><select id="o_who"><option value="c">客户出价</option><option value="o">业主回价</option></select></label>
-    <label class="fld" for="o_amt"><span>金额（${p&&isRent(p)?'元/月':'万；出租填元/月'}）</span><input id="o_amt" type="number" inputmode="decimal" step="any"></label>
+    <label class="fld" for="o_amt"><span id="o_lab">${offerUnit(p)}</span><input id="o_amt" type="number" inputmode="decimal" step="any"></label>
     <label class="fld w2" for="o_note"><span>附带条件（可不填）</span><input id="o_note" type="text" placeholder="如 实收、定金2万、一个月内过户"></label>
   </div>
+  <p class="note" id="o_only"${A.auto?'':' hidden'}>${offerNote(A)}</p>
   <div class="foot"><button class="btn" data-act="offer-cancel">取消</button><button class="btn pri" data-act="offer-save">保存</button></div>`;
 }
 /* ---------- what viewers said about one listing, summed up for the owner ---------- */
@@ -8044,7 +8064,7 @@ async function exportShare(basic){
   if(!ps.length){toast('还没有房源可以导出');return}
   toast(basic?'正在准备房源基础信息…':'正在准备房源同步文件…');
   /* The basic file also carries 底价 (用户 2026-12-19): colleagues working the same listing need the owner's bottom line. */
-  ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),created:p.created||0,updated:p.updated||0}:p));
+  ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),...Object.fromEntries(['pUntil','pre','dev','permit'].filter(k=>has(p[k])).map(k=>[k,p[k]]))/* 视频号必标信息要用 */,created:p.created||0,updated:p.updated||0}:p));
   items.push(...await photosFor(ps));
   const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
   download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,exported:new Date().toISOString(),from:who,items},null,1));
@@ -8293,7 +8313,7 @@ async function runUpd(){
   U.changes=diffChanges(o,o.kind==='c'?fixClientParse(text,r):r,UPD_KEYS[o.kind]).concat(vch);renderSheet(true);
 }
 function diffChanges(o,r,keys){
-  const defs=o.kind==='p'?PF:CF,changes=[];
+  const defs=o.kind==='p'?PF:CF,changes=[],rent=isRent(r&&/^(?:出售|出租|买房|租房)$/.test(r.deal||'')?{...o,deal:r.deal}:o);
   if(r&&typeof r==='object'&&!Array.isArray(r))keys.forEach(k=>{
     if(!(k in r)||r[k]==null||k==='fac'&&o.cat!=='厂房')return;
     const f=defs.find(d=>d.k===k);let v=String(r[k]).trim();
@@ -8304,8 +8324,8 @@ function diffChanges(o,r,keys){
     /* 带装 says less than what is already on record. */
     if(k==='deco'&&v==='带装'&&o.deco&&o.deco!=='毛坯')return;
     if(['must','avoid','now','reason','decoNote','decider','note'].includes(k)&&o[k]){if(String(o[k]).includes(v))return;v=o[k]+'；'+v}
-    const show=x=>f.ot&&f.ot[x]?f.ot[x]:String(x==null?'':x);
-    changes.push({k,label:f.l.replace(/（.*?）/g,''),val:v,valTxt:show(v),oldTxt:show(o[k]),on:true});
+    const [lab,u]=labUnit(f,rent),show=(x,w)=>f.ot&&f.ot[x]?f.ot[x]:x==null||x===''?'':numU(x,w);
+    changes.push({k,label:lab,val:v,valTxt:show(v,u),oldTxt:show(o[k],f.u?(isRent(o)?'元/月':'万'):u),on:true});
   });
   return changes;
 }
@@ -8900,7 +8920,7 @@ document.addEventListener('click',e=>{
       const ids=[...S.sel];ids.forEach(trash);
       S.sel=null;S.sheet=null;S.confirmDel=null;render();toast('已把 '+ids.length+' 套移到回收站，30 天内可在设置里恢复');
     }
-    else if(a==='offer-new'){S.offer={cid:el.dataset.c||'',pid:el.dataset.p||'',back:id};S.sheet={type:'offer',id};renderSheet(true)}
+    else if(a==='offer-new'){const c=el.dataset.c||'',p=el.dataset.p||'',lead=c&&!p?'c':'p',one=c&&p?'':lead==='c'?onlyProp(S.items.get(c)):onlyCli(S.items.get(p));S.offer={cid:c||(lead==='p'?one:''),pid:p||(lead==='c'?one:''),lead,auto:one,back:id};S.sheet={type:'offer',id};renderSheet(true)}
     else if(a==='offer-cancel')openDetail(S.offer.back);
     else if(a==='offer-save'){
       const c=S.items.get($('#o_c').value),p=S.items.get($('#o_p').value),who=$('#o_who').value,amt=Number($('#o_amt').value),note=$('#o_note').value.trim();
