@@ -687,7 +687,13 @@ const SRC_OLDTIME=['继承','直系亲属赠与','离婚析产','家庭析产'];
 /* Factory sales carry no buyer restriction whatever the land type. */
 const NOLIMIT_CATS=['厂房'];
 const limitOf=p=>p.deal==='出租'||NOLIMIT_CATS.includes(p.cat)?'不限':LIMITED.includes(p.landType)&&Array.isArray(p.tags)&&p.tags.includes('包补地价')?'不限':p.restrict||(LIMITED.includes(p.landType)?(Array.isArray(p.tags)&&p.tags.includes('包补地价')?'不限':Array.isArray(p.tags)&&p.tags.includes('可补地价')?'补地价后不限':'未确认'):'不限');
-const LIMIT_SHORT={'限本村村民':'限本村村民','限本村且一户一宅':'限本村一户一宅','补地价后不限':'非本村需补地价','未确认':'资格待确认'};
+/* Being of the village is not enough to be let off 补地价: he must meet 一户一宅 as well (user, 2026-12-29: "即使是本村居民想要买也要符合一户一宅条件"). Never written as "非本村才要补地价". */
+const PREM_WHO='要补地价（本村且符合一户一宅的除外）';
+const LIMIT_SHORT={'限本村村民':'限本村村民','限本村且一户一宅':'限本村一户一宅','补地价后不限':PREM_WHO,'未确认':'资格待确认'};
+const PREM_BAD=[[/(?:非|不是|不属于?)本村[^，,。；;：:！!？?（(\n]{0,10}(?:要|需要?|得|须)[^，,。；;：:！!？?（(\n]{0,4}补地价|(?:外村|外地)(?:人|村民|户口|户籍|买家|的)[^，,。；;：:！!？?（(\n]{0,8}(?:要|需要?|得|须)[^，,。；;：:！!？?（(\n]{0,4}补地价/g,PREM_WHO],
+  [/本村(?:的|人|村民|居民|户口|户籍|买家)*[^，,。；;：:！!？?（(\n]{0,3}(?:不用|不需要?|无需|免)补地价/g,'本村又符合一户一宅的不用补地价']];
+const premWrong=t=>{for(const [re] of PREM_BAD){re.lastIndex=0;let m;while((m=re.exec(t)))if(!m[0].includes('一户一宅'))return m[0]}return ''};
+const premFix=t=>PREM_BAD.reduce((x,[re,to])=>x.replace(re,m=>m.includes('一户一宅')?m:to),t);
 const sameVillage=(c,p)=>!!c.cVillage&&!!p.village&&String(c.cVillage).trim()===String(p.village).trim();
 /* free | ok | pay (premium needed) | check (not confirmed) | unknown (listing's rule not confirmed) | no */
 function eligible(c,p){
@@ -699,7 +705,7 @@ function eligible(c,p){
   if(outsider)return 'no';
   if(c.cVillage&&p.village&&!sameVillage(c,p))return 'no';
   if(r==='限本村且一户一宅'&&has2)return 'no';
-  if(sameVillage(c,p)&&(r==='限本村村民'||okOne))return 'ok';
+  if(sameVillage(c,p)&&(r==='限本村村民'&&!has2||okOne))return 'ok';
   return 'check';
 }
 const LANDCAT=['单家','联排别墅','独栋别墅','出租屋','厂房','地皮'];
@@ -1021,7 +1027,7 @@ const ASK=[
  [c=>!c.timeline,'打算多久内定下来，有没有着急的原因',['timeline']],
  [c=>!tagsOf(c).length&&!c.must,'哪些条件是必须有的，比如可入车、电梯、土地性质',['_tags','must']],
  [c=>!c.avoid,'哪些是明确不要的',['avoid']],
- [c=>c.deal!=='租房'&&!c.cVillage&&!c.oneHouse,'是不是本地村民，哪个村的，名下有没有宅基地（集体和划拨的房只有符合资格的人能买）',['cVillage','oneHouse']],
+ [c=>c.deal!=='租房'&&!c.cVillage&&!c.oneHouse,'是不是本地村民，哪个村的，名下有没有宅基地（关系到能不能买、要不要补地价）',['cVillage','oneHouse']],
  [c=>!c.decider,'谁拍板，看房要不要带上家人或合伙人',['decider']],
  [c=>!c.now,'目前住哪里或在哪经营，需不需要先卖掉现有物业',['now']],
  [c=>c.purpose==='学位'&&!c.school,'孩子要读哪所学校，哪一年入学',['school']]
@@ -1511,12 +1517,12 @@ function row(o,right,quick,after,pick,sub){
     const cover=!right&&typeof o.thumb==='string'&&o.thumb.startsWith('data:image/')?o.thumb:'';
     const now=useNowOf(o),cat=o.cat?(o.cat!=='商品房'?(now?catNm(o)+'·现'+now:catNm(o)):''):'未分类';
     const hasKey=!S.viewer&&o.key&&o.key!=='无钥匙'&&pActive(o)?(o.key==='密码钥匙'?'密码锁':'有钥匙'):'';
-    const car=CAR_CATS.includes(o.cat)?carOf(o):'',sp=specs(o,true),lim=LIMIT_SHORT[limitOf(o)]||'';
+    const car=CAR_CATS.includes(o.cat)?carOf(o):'',sp=specs(o,true),full=LIMIT_SHORT[limitOf(o)]||'',lim=full===PREM_WHO?'需补地价':full;
     const fp=!right&&!S.viewer&&pActive(o)&&has(o.floorPrice)?'底价 '+o.floorPrice+(isRent(o)?'元/月':'万'):'';
     const rent=pActive(o)&&asRentBld(o)&&!isRent(o)&&Number(o.rent)?'月租'+wanTxt(o.rent):'',pk=o.cat==='商品房'&&tagsOf(o).includes(CAR_TAG)?CAR_TAG:'',seg=t=>pk?segl(t).replace('</i>'+pk+'</span>','</i><b class="gv">'+pk+'</b></span>'):segl(t);
     /* 占地 stays before the unit price only where the row shows both areas. */
     const unit=/建\d/.test(sp)?unitPrice(o):unitPrice(o).replace(/^占地 /,'');
-    const meta=right?[o.deal,cat,pk,car,nowPriceTxt(o),sp]:[o.deal==='出租'?'出租':'',cover?cat:[catNm(o)!==o.cat?catNm(o):'',now?'现'+now:''].filter(Boolean).join('·'),pk,lim?sp.split(' · ').filter(x=>x!==lim).join(' · '):sp,car,lim,fp?rent:'',town(o)===S.mainTown?'':town(o)];
+    const meta=right?[o.deal,cat,pk,car,nowPriceTxt(o),sp]:[o.deal==='出租'?'出租':'',cover?cat:[catNm(o)!==o.cat?catNm(o):'',now?'现'+now:''].filter(Boolean).join('·'),pk,lim?sp.split(' · ').filter(x=>x!==full).join(' · '):sp,car,lim,fp?rent:'',town(o)===S.mainTown?'':town(o)];
     const rt=right||`<b class="price">${priceHTML(o,dealPriceOf(o))}</b><small${fp?' class="fp"':''}>${esc(!pActive(o)?o.status:fp||rent||unit)}</small>`;
     const picking=S.sel&&(!right||!!pick),tag=rowTag(o);
     const thumb=!right?`<span class="thumb${cover?'':' ph0 k'+(PH_TINT[o.cat]||0)}">${cover?`<img alt="" loading="lazy" decoding="async" src="${esc(cover)}">`:esc(PH_SHORT[o.cat]||o.cat||'未分类')}</span>`:'';
@@ -1760,9 +1766,10 @@ function fitOf(c,p){
   if(uk.length)bad.push(uk.join('、')+'没登记，要确认');
   if(p.deal!=='出租'){
     const el=eligible(c,p),r=limitOf(p);
-    if(el==='ok')good.push('本村村民，符合购买资格');
-    else if(el==='pay')bad.push('非本村买家要补地价才能过户，费用要算清');
-    else if(el==='check')bad.push((LIMIT_SHORT[r]||r)+'，客户资格还没确认');
+    const mine=sameVillage(c,p),one=c.oneHouse==='符合一户一宅',two=c.oneHouse==='已有宅基地，不符合';
+    if(el==='ok'){good.push(one?'本村村民，符合一户一宅'+(r==='补地价后不限'?'，不用补地价':''):'本村村民');if(!one)bad.push('客户的一户一宅资格还没确认，要先查清楚')}
+    else if(el==='pay')bad.push(mine&&two?'本村村民，但不符合一户一宅，一样要补地价，费用要算清':mine?'本村村民，符合一户一宅才不用补地价，先查资格':c.cVillage||c.oneHouse==='非本地村民'?'不是本村村民，要补地价才能过户，费用要算清':'要补地价才能过户，费用要算清（本村且符合一户一宅的除外）');
+    else if(el==='check')bad.push(mine&&two?'本村村民，但不符合一户一宅，能不能买要先查清楚':(LIMIT_SHORT[r]||r)+'，客户资格还没确认');
     else if(el==='unknown')bad.push(p.landType+'土地，买家资格限制还没问清');
   }
   if(p.deal!=='出租'&&p.buildReq&&p.buildReq!=='不限'){
@@ -3338,7 +3345,7 @@ function stripContact(t){
 /* Xiaohongshu limits posts whose body asks readers to DM or contact the poster. */
 const noDM=t=>String(t).replace(/[^，,。！!？?\n]*(私信|私聊|联系我|欢迎咨询|欢迎来电)[^，,。！!？?\n]*[，,。！!]?/g,'');
 function cleanCopy(text){
-  let t=String(text||'');const hits=[],hold=[],fact=[],H=w=>{fact.push(w);return '\u0003'+(fact.length-1)+'\u0004'};
+  let t=premFix(String(text||''));const hits=[],hold=[],fact=[],H=w=>{fact.push(w);return '\u0003'+(fact.length-1)+'\u0004'};
   FACTS.forEach(([re,to])=>{t=t.replace(re,(...g)=>to(H,...g))});
   t=t.replace(/最后(一|\d+|几)套|最低首付/g,m=>{hits.push(m);return m.startsWith('最后')?'诚意出售':'付款方式可面谈'});
   KEEP.forEach((k,i)=>{if(t.includes(k)){t=t.split(k).join('\u0001'+i+'\u0002');hold[i]=k}});
@@ -3586,7 +3593,7 @@ function suitLine(p){
   if(tags.includes('带花园')||p.garden)yes.push('想要个院子的');
   if((p.lift==='有电梯'||tags.includes('带电梯'))&&!INCOME.includes(p.cat)&&p.cat!=='公寓')yes.push('家里有老人的');
   if(!r&&noLoan(p)&&!INCOME.includes(p.cat)&&p.cat!=='地皮')no.push('要按揭的');
-  if(!r&&limitOf(p)!=='不限')no.push('外村户籍的（资格要先问清）');
+  if(!r&&limitOf(p)!=='不限')no.push(limitOf(p)==='补地价后不限'?'没预留补地价的（本村且符合一户一宅的除外）':'外村户籍的（资格要先问清）');
   if(p.lift==='无电梯'&&!INCOME.includes(p.cat))no.push('家里老人不想爬楼的');
   if(!yes.length&&!no.length)return '';
   return (yes.length?'适合'+yes.slice(0,2).join('、')+'。':'')+(no.length?no.join('、')+'就不用考虑了。':'');
@@ -3647,7 +3654,7 @@ function seriesOf(p){
 /* Questions a reader answers with their own situation, and the agent can answer back with something useful (can I buy it, roughly what tax, is it big enough). A reply like "my hukou is in this village" is a buyer saying what they need, in public, where the next reader sees it too. */
 function helpQs(p){
   const r=isRent(p),lim=limitOf(p),rb=asRentBld(p),biz=INCOME.includes(p.cat)||p.cat==='地皮',q=[],u=unitsTotal(p);
-  if(!r&&lim!=='不限')q.push(lim==='补地价后不限'?'户口是不是本村的？不是的话补地价大概多少，可以帮你问清楚':'户口在不在本村？能不能买，说一声帮你查清楚');
+  if(!r&&lim!=='不限')q.push(lim==='补地价后不限'?'户口是不是本村的、符不符合一户一宅？不符合的要补地价，大概多少可以帮你问清楚':'户口在不在本村、符不符合一户一宅？能不能买，说一声帮你查清楚');
   if(!r&&p.cat==='公寓')q.push('打算自己住还是租出去？首付和月供大概多少，可以帮你算一份');
   else if(!r&&!biz&&!noLoan(p))q.push('首套还是二套？首付和月供大概多少，可以帮你算一份');
   else if(!r&&!rb&&!biz)q.push('名下还有没有别的房？过户税费大概多少，可以帮你先算');
@@ -3714,7 +3721,7 @@ function redLines(o){
   return `红线（生成后还会自动再查一遍）：
 - 只用给你的资料，不编配套、距离、学校、地铁、人流和客户原话。${p?'价格、面积和物业类型要写明'+(limitOf(p)!=='不限'?'，买家资格限制如实写一句':'')+'。':''}
 - 地址最细到镇街${estate?'（'+(p&&p.cat!=='商品房'?'写大厦或小区名':'商品房写小区名')+'，不写楼栋房号）':''}，不写街巷、门牌和村名；不写电话、微信、二维码和站外引导${k==='moments'?'':'，正文也不写“私信”“联系我”'}。
-- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。\n- 不写周边的色情、赌博、治安、坟墓、凶宅这类情况，也不评价附近住的是什么人。${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}${p&&loanRule(p)?'\n- '+loanRule(p):''}`;
+- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。\n- 不写周边的色情、赌博、治安、坟墓、凶宅这类情况，也不评价附近住的是什么人。${p&&limitOf(p)==='补地价后不限'?'\n- 补地价这样写：这套要补地价才能过户，只有本村村民、又符合一户一宅的才不用补。不要写成“非本村才要补地价”或“本村的不用补”。':''}${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}${p&&loanRule(p)?'\n- '+loanRule(p):''}`;
 }
 const STYLE_LINE='- 语气像本地经纪人跟街坊讲话：短句、大白话；不用广告腔（打造、尽享、坐拥、品质生活）、网络梗和排比口号，不总结升华；同一个卖点只讲一次；例句只看思路，别照抄。';
 /* Who reads it and what they weigh, one or two lines per kind of property. */
@@ -3897,7 +3904,7 @@ function sphStore(more){
 const promoKey=o=>[o.price,o.area,o.land].map(x=>has(x)?x:'').join('|');
 function promoOld(o,pr){
   if(!pr||!pr.text||pr.busy)return '';
-  if(NOPUB.test(pr.text))return '内容';
+  if(NOPUB.test(pr.text)||premWrong(pr.text))return '内容';
   if(pr.kind==='sold')return '';
   if(pr.f==null)return pr.saved&&o.lastPrice&&o.lastPrice.ts>pr.saved?'价格':'';
   const a=String(pr.f).split('|'),b=promoKey(o).split('|');return a[0]!==b[0]?'价格':a.join()!==b.join()?'面积':'';
@@ -3905,8 +3912,8 @@ function promoOld(o,pr){
 function promoOut(o,pr,busy){
   if(!pr||!(pr.text||busy||pr.err))return '';
   const old=busy?'':promoOld(o,pr);
-  const out=`${old==='内容'?`<p class="note ctleft">里面写了“${esc((pr.text.match(NOPUB)||[''])[0])}”，不能公开发，点“换一版”重新生成。</p>`:old?`<p class="note ctleft">写完以后${old}改过${old==='价格'?'，现在是 '+esc(priceTxt(o)):''}，重新生成再发。</p>`:''}${pr&&pr.err&&!busy&&pr.errText===pr.text?`<p class="note" style="color:var(--warn)">${errLine(pr)}</p>`:''}${pr&&(pr.text||busy)?`<pre class="copy" id="pout">${esc(busy?(pr.text||'生成中…'):splitTail(pr.text)[0]+sphTail(o,pr.kind))}</pre>${!busy&&(pr.kind==='vpost'||isVid(pr.kind))&&pActive(o)&&sphData(o).miss.length?`<p class="note" style="color:var(--warn)">视频号要标明的还缺${esc(sphData(o).miss.map(m=>m[1]).join('、'))}，点“视频号必标信息”补上就会自动带进来。</p>`:''}${!busy&&pr.kind==='moments'?(()=>{const m=splitTail(pr.text)[0],n=momLen(m),l=m.split('\n').filter(x=>x.trim()).length;return `<p class="note">正文 ${n} 字、${l} 行${n<=150&&l<=6?'，粘贴到朋友圈不会被折叠成一行':'，偏长，粘贴到朋友圈可能被折叠'}。</p>`})():''}${!busy&&splitTail(pr.text)[1]?`<div class="sec"><b>${pr.kind==='moments'?'发完在自己评论区补一句':pr.kind==='vpost'?'置顶评论、配图和合集':'置顶评论和合集'}（自己用）</b><pre class="copy" id="prep">${esc(splitTail(pr.text)[1])}</pre>${pr.kind==='vpost'||isVid(pr.kind)?'<p class="note">发抖音的话：抖音已经不能置顶评论，把“置顶评论”那句自己发成第一条评论。</p>':''}<div class="acts mact"><button class="qb" data-act="pin-copy">${pr.kind==='moments'?'复制这一句':'复制置顶评论'}</button></div></div>`:''}${!busy&&pr.hits&&pr.hits.length?`<p class="note" style="color:var(--warn)">已自动替换 ${pr.hits.length} 处可能违规的用词：${esc(pr.hits.join('、'))}。发布前请再读一遍。</p>`:''}${busy?'':`<div class="acts mact">${old==='内容'?'':'<button class="qb pri" data-act="promo-copy">复制</button>'}${pr.kind!=='basic'?`<button class="qb" data-act="promo" data-v="${pr.kind}" data-again="1">换一版</button>`:''}</div>`}`:''}`;
-  return pr.saved?`<div class="pold"><details><summary>上次生成：${PROMO[pr.kind][0]}，${fmtTs(pr.saved)}</summary>${out}</details>${old?`<span class="pstale">${old==='内容'?'不能发':old+'已改'}</span>`:'<button class="qb" data-act="promo-copy">复制</button>'}</div>`:out;
+  const out=`${old==='内容'?`<p class="note ctleft">里面写了“${esc((pr.text.match(NOPUB)||[premWrong(pr.text)])[0])}”，${NOPUB.test(pr.text)?'不能公开发':'说法不准'}，点“换一版”重新生成。</p>`:old?`<p class="note ctleft">写完以后${old}改过${old==='价格'?'，现在是 '+esc(priceTxt(o)):''}，重新生成再发。</p>`:''}${pr&&pr.err&&!busy&&pr.errText===pr.text?`<p class="note" style="color:var(--warn)">${errLine(pr)}</p>`:''}${pr&&(pr.text||busy)?`<pre class="copy" id="pout">${esc(busy?(pr.text||'生成中…'):splitTail(pr.text)[0]+sphTail(o,pr.kind))}</pre>${!busy&&(pr.kind==='vpost'||isVid(pr.kind))&&pActive(o)&&sphData(o).miss.length?`<p class="note" style="color:var(--warn)">视频号要标明的还缺${esc(sphData(o).miss.map(m=>m[1]).join('、'))}，点“视频号必标信息”补上就会自动带进来。</p>`:''}${!busy&&pr.kind==='moments'?(()=>{const m=splitTail(pr.text)[0],n=momLen(m),l=m.split('\n').filter(x=>x.trim()).length;return `<p class="note">正文 ${n} 字、${l} 行${n<=150&&l<=6?'，粘贴到朋友圈不会被折叠成一行':'，偏长，粘贴到朋友圈可能被折叠'}。</p>`})():''}${!busy&&splitTail(pr.text)[1]?`<div class="sec"><b>${pr.kind==='moments'?'发完在自己评论区补一句':pr.kind==='vpost'?'置顶评论、配图和合集':'置顶评论和合集'}（自己用）</b><pre class="copy" id="prep">${esc(splitTail(pr.text)[1])}</pre>${pr.kind==='vpost'||isVid(pr.kind)?'<p class="note">发抖音的话：抖音已经不能置顶评论，把“置顶评论”那句自己发成第一条评论。</p>':''}<div class="acts mact"><button class="qb" data-act="pin-copy">${pr.kind==='moments'?'复制这一句':'复制置顶评论'}</button></div></div>`:''}${!busy&&pr.hits&&pr.hits.length?`<p class="note" style="color:var(--warn)">已自动替换 ${pr.hits.length} 处可能违规的用词：${esc(pr.hits.join('、'))}。发布前请再读一遍。</p>`:''}${busy?'':`<div class="acts mact">${old==='内容'?'':'<button class="qb pri" data-act="promo-copy">复制</button>'}${pr.kind!=='basic'?`<button class="qb" data-act="promo" data-v="${pr.kind}" data-again="1">换一版</button>`:''}</div>`}`:''}`;
+  return pr.saved?`<div class="pold"><details><summary>上次生成：${PROMO[pr.kind][0]}，${fmtTs(pr.saved)}</summary>${out}</details>${old?`<span class="pstale">${old==='内容'?NOPUB.test(pr.text)?'不能发':'说法不准':old+'已改'}</span>`:'<button class="qb" data-act="promo-copy">复制</button>'}</div>`:out;
 }
 /* After a tap the button goes to the top of the page part below the tabs, with the copy starting right under it. */
 function promoShow(k){
@@ -4547,7 +4554,7 @@ async function drawMatchImg(c,arr){
     g.fillStyle=INK;g.font=`600 42px ${PF_SANS}`;g.fillText(fitText(al,tw),tx,iy+46);
     g.fillStyle=MUTE;g.font=`400 28px ${PF_SANS}`;g.fillText(fitText([p.deal,catTxt(p),al.includes(town(p))?'':town(p)].filter(Boolean).join(' · '),tw),tx,iy+92);
     g.fillStyle=INK;g.font=`400 30px ${PF_SANS}`;
-    let segsA=safe(specs(p,'out')||'').split(' · ').filter(Boolean);const keep=x=>/入车|国有|集体|宅基地|限本村|补地价|不限|房|套|㎡/.test(x);
+    let segsA=safe(specs(p,'out')||'').split(' · ').map(x=>x===PREM_WHO?eligible(c,p)==='ok'?'':'要补地价':x).filter(Boolean);const keep=x=>/入车|国有|集体|宅基地|限本村|补地价|不限|房|套|㎡/.test(x);
     while(wrapSegs(g,segsA.join(' · '),tw,9).length>2){const i=segsA.map((x,k)=>keep(x)?-1:k).filter(k=>k>=0).pop();if(i==null)break;segsA.splice(i,1)}
     const sl=wrapSegs(g,segsA.join(' · '),tw,2);sl.forEach((l,i)=>g.fillText(l,tx,iy+142+i*42));
     const tg=cTags(p).filter(t=>!TAX_TAGS.includes(t)||!asRentBld(p)).slice(0,3).map(t=>safe(t)).filter(Boolean);
