@@ -332,7 +332,7 @@ input.dstep{flex:none;width:150px;min-height:var(--h2);padding:4px 8px;border:1p
 .ctg>span{font-size:var(--f5);color:var(--muted);line-height:1.35}
 .ctg .chip{padding:5px 12px}
 .ctg>span small{display:block;font-size:var(--f6);color:var(--accent)}
-.note.ctleft{color:var(--warn)}
+.note.ctleft{color:var(--warn)}#ctsum:empty{display:none}
 .ctf .ctamt{font-size:var(--f5);color:var(--accent);min-height:0;line-height:1.4}
 .ctf .ctsrc{font-size:var(--f5);color:var(--muted);line-height:1.4}
 .ctfh{font-size:var(--f5);font-weight:600;color:var(--ink);margin:16px 0 2px}
@@ -6203,7 +6203,7 @@ const taxable=p=>p&&p.kind==='p'&&!isRent(p)&&(TAX_CATS.includes(p.cat)||bizTax(
    Buyer: 契税 3%, 印花税 0.05% halved to 2027-12-31, 登记费 550 a time (发改价格规〔2016〕2559号). */
 const BTAX={vat:.03,sur:.06,lat:.05,pit:.015,deed:.03,stamp:.00025,reg:550};
 /* A parking space with its own 房产证, by the user's formula (2026-12-29): the buyer pays 契税 3% of the assessed price; the seller nothing when the invoice is not below it, otherwise 10% of the assessed price (13% with the 契税) or 20% of the difference, whichever is lower; without an invoice only the first. 登记费 80 (财税〔2019〕45号). */
-const CW_TAX={deed:.03,all:.1,diff:.2,reg:80},cwTaxOn=p=>!asRentBld(p)&&(['zheng','?'].includes(cwOf(p))||!!(p.taxIn&&p.taxIn.cb));
+const CW_TAX={deed:.03,all:.1,diff:.2,reg:80},cwTaxOn=p=>!asRentBld(p)&&['zheng','?'].includes(cwOf(p));
 /* Years the invoice amount grows by: each full 12 months is one; after the first year, more than 6 months left over counts as one too. */
 function heldYears(d){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');if(!m)return null;
@@ -6234,7 +6234,7 @@ function taxHTML(p){
     <label class="fld" for="x_base"><span id="x_bl">${t.bm==='unit'?'核价单价 元/㎡':'核价总价 万'}</span><input id="x_base" type="number" inputmode="decimal" step="any" value="${v(t.base)}" placeholder="请填写核价"></label>
     ${sel('x_src','房产来源',SRC_OPTS.map(x=>[x,x||'未填']),p.src||t.src||'')}
     <label class="fld" for="x_inv"><span id="x_invl">${invLabel(p.src||t.src||'')}</span><input id="x_inv" type="number" inputmode="decimal" step="any" value="${v(p.buyPrice)}"></label>
-    <label class="fld" for="x_area"><span>面积 ㎡</span><input id="x_area" type="number" inputmode="decimal" step="any" value="${v(t.area,p.area)}"></label>
+    <label class="fld" for="x_area"><span>面积 ㎡</span><input id="x_area" type="number" inputmode="decimal" step="any" value="${v(t.at||!has(p.area)?t.area:'',p.area)}"></label>
     ${bz?`<label class="fld" for="x_bd"><span>发票日期（当初买入）</span><input id="x_bd" type="date" value="${v(t.bd,p.certDate)}"></label>`:sel('x_n','买家第几套',[['1','首套（家庭唯一）'],['2','二套（改善）'],['3','三套及以上']],t.n||'1')+sel('x_o2','满 2 年',[['是','是'],['否','否']],p.over2==='否'?'否':'是')+sel('x_o5','满五唯一',[['否','否'],['是','是']],p.only5==='是'||!p.only5&&tagsOf(p).includes('满五唯一')?'是':'否')}
     <label class="fld" for="x_books"><span>权证本数</span><input id="x_books" type="number" inputmode="numeric" value="${v(t.books,1)}"></label>
     <label class="fld" for="x_deed"><span>上手契税 元（可不填）</span><input id="x_deed" type="number" inputmode="decimal" step="any" value="${v(t.deed)}"></label>
@@ -6477,6 +6477,7 @@ function saveTaxIn(){
   if(![...$('#sheet').querySelectorAll('input,select')].some(e=>e.id!=='x_o2'&&e.id!=='x_o5'&&fldTouched(e)))return;
   const g=k=>$('#x_'+k).value,bd=$('#x_bd');
   const t=bd?{bm:g('bm'),base:g('base'),area:g('area'),books:g('books'),deed:g('deed'),int:g('int'),bd:bd.value!==(p.certDate||'')?bd.value:''}:{bm:g('bm'),base:g('base'),area:g('area'),n:g('n'),books:g('books'),deed:g('deed'),int:g('int')};
+  if(g('area')&&g('area')!==String(p.area==null?'':p.area))t.at=1;else t.area='';
   if($('#x_cb'))['cb','ci'].forEach(k=>{if(g(k))t[k]=g(k)});
   const src=($('#x_src')||{}).value||'',inv=Number(g('inv'));
   /* An invoice price typed here is kept with the listing when none was on record. */
@@ -6675,13 +6676,13 @@ function settingsHTML(){
   const cloud=S.mode==='cloud',hasSample=live().some(o=>o.sample),tr=trashed();
   return `<div class="sh-head"><div><h3>设置</h3><p>${props().length} 套房源 · ${clients().length} 位客户</p></div></div>
   <div class="sec"><b>数据</b><p class="note">${cloud?'保存在你的账号里，换设备登录也能用。':S.mode==='phone'?'只存在这台手机里。删掉主屏幕上的这个 App，或清除 Safari 网站数据，数据会一起删掉，要定期做完整备份。':'只保存在这个浏览器里，请定期导出备份。'}${S.info?' '+esc(S.info):''}</p>
-    ${sGroup('自己两个版本之间',sRow('sync-copy','复制房源和客户','在录了新资料的一边点')+sRow('sync-paste','粘贴同步','再到另一边点，两边的记录都保留'))}
+    ${sGroup('自己两个版本之间',sRow('sync-copy','复制房源、客户和代办','在录了新资料的一边点')+sRow('sync-paste','粘贴同步','再到另一边点，两边的记录都保留'))}
     ${sGroup('备份',sRow('exp-json','完整备份',(backupAge()<0?'这台设备上还没有做过':backupAge()===0?'今天已做过':'上次是 '+backupAge()+' 天前')+(backupDue()?'，建议现在导出一份':''),backupDue())+`<label class="srow" for="imp"><b>导入备份</b><small>选完整备份，或同事发来的房源文件</small></label><input id="imp" type="file" accept=".json,application/json" hidden>`)}
     ${sGroup('发给同事',sRow('exp-share','导出房源给同事','含业主电话、底价、钥匙和密码，只发给自己人')+sRow('exp-share-basic','只导出基础信息','有底价和照片，没有房号、业主、钥匙和备注'))}
     ${sGroup('表格',sRow('exp-p','房源表 CSV','')+sRow('exp-c','客户表 CSV',''))}
     <details class="smore"${S.setOpen.has('数据说明')?' open':''} data-so="数据说明"><summary>说明</summary>
     ${cloud?'<p class="note"><b>保存在哪里</b>：为了打开更快，这台设备的浏览器里会留一份上次的列表。</p>':S.mode==='phone'?'<p class="note"><b>保存在哪里</b>：全部在这台手机里，不经过任何服务器。完整备份导出后，存到“文件”或 iCloud 云盘。</p>':''}
-    <p class="note"><b>两个版本同步</b>（Claude 版和手机本地版之间）：合并房源、客户和最近改过的照片，同一套房、同一位客户以改得晚的为准，两边的跟进、带看、出价记录都保留；代办和设置不动。</p>
+    <p class="note"><b>两个版本同步</b>（Claude 版和手机本地版之间）：合并房源、客户、代办单和最近改过的照片，同一套房、同一位客户、同一张代办单以改得晚的为准，两边的跟进、带看、出价、办好的步骤和收款记录都保留；设置不动。</p>
     <p class="note"><b>和同事互通房源</b>：“导出房源给同事”是完整资料，只发给一起跟进的自己人。一方导出，把文件发过去，对方点“导入备份”选这个文件。只合并房源和照片，新增的加进来，同一套以改得晚的为准，对方文件里没有的资料保留你自己的；客户、代办和设置都不会动，自己删掉的房源也不会被加回来。</p>
     <p class="note"><b>只导出基础信息</b>：去掉房号、业主、钥匙和密码、成交要点和备注，只留小区、户型、面积、价格、底价、照片这类。</p></details></div>
   ${S.phone?'':`<div class="sec"><b>共享</b><p class="note">${cloud?'你邀请的人只能看到房源的小区、区域、户型、面积、价格、楼层、朝向、装修、年份、状态和照片。生成推广内容时，房源的基础资料会发送给 Claude，不含房号、业主和钥匙信息。房号、业主电话、钥匙和密码、登记资料和成交要点（业权、按揭、发票价、底价、业主心态等）、备注、委托、客户和跟进只有你能看到。单套房可在编辑页的“更多信息”里关闭对外展示。':'登录后才能共享。'}</p>${cloud?'<div><button class="btn" data-act="resync">重新同步共享房源</button></div>':''}</div>`}
@@ -7435,7 +7436,7 @@ function ctDecoOf(o){
 function carKind(o){
   const t=String(o.note||''),rf=/人防(?:的)?车位|车位(?:是|为|属于?)?人防/.test(t),
     no=/(?:无|没|没有|不带)(?:独立)?(?:产权|证)(?:的)?(?:小|汽)?车位|车位(?:没有?|无|不带)(?:独立)?(?:产权|房产证|证)/.test(t),
-    z=!no&&/(?:有证|产权|带证)(?:的)?(?:小|汽)?车位|车位(?:是|带|有)+(?:独立)?(?:产权|房产证|证)/.test(t);
+    z=!no&&/(?:有证|产权证?|带证|红本)(?:的)?(?:小|汽)?车位|车位(?:是|带|有|已|办了?)+(?:独立)?(?:产权|房产证|红本|证)/.test(t);
   return rf===z?'':rf?'rf':'zheng';
 }
 /* 成交价包含: 装修 and 家私 follow what this listing says ("价格含装修和家私电器"), and so does 小车位 (送车位; user, 2026-12-28): one ticked for the last house is not carried to a house that gives none. The rest (维修基金、摩托车位…) can still come from last time. */
@@ -7449,7 +7450,7 @@ function ctInclOf(o,last){
   return car===r.includes('car')?r:car?r.concat(['car']):r.filter(x=>x!=='car');
 }
 function ctPrefill(k,sid){
-  const o=sid&&S.items.get(sid),v={},op={};let src='';
+  const o=sid&&S.items.get(sid),v={},op={};let src='',bid='',ots=0,et=false;
   if(k==='cf'){
     op.when='once';op.note='none';
     if(o&&o.kind==='p'){
@@ -7476,7 +7477,7 @@ function ctPrefill(k,sid){
     const tags=typeof tagsOf==='function'?tagsOf(o):(o.tags||[]);
     if(k!=='dv'){
       if(has(o.owner))v.jia=o.owner;const b=o.buyer&&S.items.get(o.buyer);if(b&&b.name)v.yi=b.name;
-      const lo=!isRent(o)&&ctLastOffer(o);
+      const lo=!isRent(o)&&ctLastOffer(o);bid=b?b.id:lo?lo.c.id:'';ots=lo&&lo.x.ts||0;
       if(lo){
         if(!v.yi&&lo.c.name)v.yi=lo.c.name;
         v.total=String(lo.x.amt);const dp=ctDepOf(lo.x.note);if(dp)v.dep=dp;
@@ -7502,7 +7503,7 @@ function ctPrefill(k,sid){
   if(k==='m3'){
     if(op.pay)op.once=op.pay==='cash'?'y':'n';delete op.pay;
     if(op.xxx)op.coown=op.xxx==='del'?'none':'has';delete op.xxx;
-    if(op.tax==='e')delete op.tax;
+    if(op.tax==='e'){delete op.tax;et=true}
     /* 满五唯一 is a matter for homes */
     if(!op.only5&&o&&o.kind==='p'&&NO2(o.cat))op.only5='n';
     if(o&&o.kind==='p'){
@@ -7517,7 +7518,7 @@ function ctPrefill(k,sid){
   }
   if(k==='m3'){let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{co:localStorage.getItem('hs_ct_co')||''}}catch(e){}const me=ctMe(co);['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{const y=x in me?me[x]:co[x];if(y)v[x]=y});op.party=co.party==='co'?'co':'ind'}
   Object.keys(op).forEach(x=>{if(op[x]===undefined)delete op[x]});
-  return {v,o:op,src};
+  return {v,o:op,src,b:bid,ts:ots,et};
 }
 /* How an agent writes the payment and tax clauses hardly changes from one deal to the next, so a new 三方合同 starts from the last one, and says so on each line taken over. What is true of one house only (抵押、查封、共有人、租客、户口、满五唯一、一次性付款) is never carried over. */
 const CT_HABIT=['list','incl','drest','way1','way2','way3','tax','reg','guar','agent'],CT_PAYG=['drest','way1','way2','way3','guar'];
@@ -7535,17 +7536,44 @@ function ctLast(sid,have){
 }
 /* Choices that cannot apply to this kind of property are left out of the list. */
 const ctFits=(g,x,o)=>g!=='incl'||!o||o.kind!=='p'||!o.cat||(x==='power'?o.cat==='厂房':x==='fund'?!['单家','出租屋','地皮'].includes(o.cat):!(o.cat==='地皮'&&['deco','furn','door','car','moto','store'].includes(x)));
+/* A contract opened before keeps what was typed or tapped in it. What had only been filled in from the listing or the offers (_a) goes by them again: another price agreed, a mortgage recorded since.
+   When somebody else is the buyer now and this one was worked on for the first, nothing of the deal is mixed in: the page says so and offers to change over. Returns whether that is so. */
+const CT_DEAL=['yi','total','dep','dep1','dep2','depr','p1','p2','p3','guar'],ctSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function ctFollow(sv,so,was,p){
+  const typed=x=>x in sv&&!ctSame(sv[x],was.v[x]),keep=!!(was.b&&p.b&&was.b!==p.b)&&CT_DEAL.some(typed);
+  Object.keys(was.v).forEach(x=>{if(x in sv&&x in p.v&&!typed(x)&&!(keep&&CT_DEAL.includes(x)))delete sv[x]});
+  Object.keys(p.o).forEach(g=>{if(g==='party'||g==='incl'||keep&&(g==='once'||g==='pay'||g==='tax'))return;if(g in was.o?ctSame(so[g],was.o[g]):!(g in so))so[g]=p.o[g]});
+  const a=was.i||[],b=p.i||[];
+  if(!ctSame(a,b)){const L=(so.incl||[]).filter(x=>!a.includes(x)||b.includes(x));b.forEach(x=>{if(!a.includes(x)&&!L.includes(x))L.push(x)});if(L.length)so.incl=L;else delete so.incl}
+  return keep;
+}
+/* Facts of the house that say one thing in the contract and another on the listing. */
+const CT_FACT=[['mort','抵押'],['only5','满五唯一'],['lease','租客'],['hukou','户口'],['coown','共有人'],['deco','装修']],ctNo=x=>x==='n'||x==='none'||x==='mao';
+const ctClash=(op,f)=>CT_FACT.filter(([g])=>f&&g in f&&g in op&&ctNo(f[g])!==ctNo(op[g])).map(x=>x[1]);
 const ctKey=()=>S.ct?S.ct.k+'|'+(S.sheet&&S.sheet.id||''):'';
 function ctLoad(k,src){
   let saved={},m3={};try{const all=JSON.parse(localStorage.getItem('hs_ct')||'{}')||{};saved=all[k+'|'+(src||'')]||{};m3=all['m3|'+(src||'')]||{}}catch(e){}
-  const p=ctPrefill(k,src),so=saved._o||{};const sv={...saved};delete sv._o;delete sv._t;delete sv._l;
+  const p=ctPrefill(k,src),so={...(saved._o||{})};const sv={...saved};['_o','_t','_l','_a'].forEach(x=>{delete sv[x]});
+  p.i=k==='m3'?ctInclOf(src&&S.items.get(src),[])||[]:[];
+  const keep=!!(saved._o&&saved._a)&&ctFollow(sv,so,saved._a,p),pv={...p.v};if(keep)CT_DEAL.forEach(x=>{if(!(x in sv))delete pv[x]});
   const lp=k==='m3'&&!saved._o?ctLast(src,p.o):{};
+  /* 各付各税 has no wording in this contract: left for the agent, not filled from the last one. */
+  if(p.et)delete lp.tax;
   if(k==='m3'&&!saved._o){const L=lp.incl,x=ctInclOf(src&&S.items.get(src),L);if(x!==L){delete lp.incl;if(x.length)(x.some(y=>(L||[]).includes(y)&&!['deco','furn','car'].includes(y))?lp:p.o).incl=x}}
-  const v={...p.v,...sv};
+  const v={...pv,...sv};
   /* the annex follows the contract when the contract was changed after it: names, address and amount must be the same in both */
   if((k==='hk'||k==='ls')&&saved._t&&m3._t>saved._t)['jia','yi','loc','p1'].forEach(x=>{if(m3[x])v[x]=m3[x]});
   if(saved._o&&ctAg(k)&&!('party' in so)&&p.o.party)so.party=p.o.party;
-  return {v,o:saved._o?so:{...lp,...p.o},last:saved._o?(saved._l||[]):Object.keys(lp),auto:!saved._o&&Object.keys(p.o).filter(x=>!['party','dep','when','note'].includes(x)).length>0,src:p.src&&v.total===p.v.total?p.src:''};
+  return {v,o:saved._o?so:{...lp,...p.o},last:saved._o?(saved._l||[]):Object.keys(lp),auto:!saved._o&&Object.keys(p.o).filter(x=>!['party','dep','when','note'].includes(x)).length>0,src:p.src&&v.total===p.v.total?p.src:'',
+    a:keep?saved._a:{v:p.v,o:p.o,i:p.i,b:p.b||''},fact:p.o,old:keep?{n:sv.yi||'',now:p.v.yi||'',amt:p.v.total||''}:saved._t&&p.ts>saved._t&&p.v.total&&v.total&&flNum(v.total)!==flNum(p.v.total)?{p:p.src}:null};
+}
+/* Changed over to the buyer there is now, or to the price of the latest round. */
+function ctRenew(){
+  const c=S.ct,l=ctPrefill(c.k,S.sheet.id),v={...c.v},o={...c.o},B=!('p' in c.old),rest=!B&&['p1','p2','p3'].some(x=>ctClean(v[x]));
+  if(B){CT_DEAL.forEach(x=>{delete v[x];if(x in l.v)v[x]=l.v[x]});['once','pay'].forEach(g=>{delete o[g];if(g in l.o)o[g]=l.o[g]})}
+  else{v.total=l.v.total;if(l.v.dep)v.dep=l.v.dep}
+  Object.assign(c,{v,o,src:l.src,old:null,a:JSON.parse(JSON.stringify({v:l.v,o:l.o,i:(c.a||{}).i||[],b:l.b||''}))});
+  ctSave();renderSheet(true);toast(B?'已换成'+(l.v.yi||'现在的买家')+'的，金额核对一下':'成交总价已改成 '+l.v.total+'万'+(rest?'，首期和余款也要跟着改':''));
 }
 function ctSave(){
   if(!S.ct||!S.ct.k)return;
@@ -7553,7 +7581,7 @@ function ctSave(){
     const all=JSON.parse(localStorage.getItem('hs_ct')||'{}')||{},key=ctKey(),v={...S.ct.v};
     delete v.bank;delete v.payee;delete v.acno;
     Object.keys(v).forEach(x=>{if(x==='items'?!v[x]||!v[x].length&&!CT_ROWS[S.ct.k]:!ctClean(v[x]))delete v[x]});
-    delete all[key];all[key]={...v,_o:{...S.ct.o},_t:Date.now(),...(S.ct.last&&S.ct.last.length?{_l:S.ct.last}:{})};
+    delete all[key];all[key]={...v,_o:{...S.ct.o},_t:Date.now(),...(S.ct.a?{_a:S.ct.a}:{}),...(S.ct.last&&S.ct.last.length?{_l:S.ct.last}:{})};
     const ks=Object.keys(all).sort((a,b)=>(all[b]._t||0)-(all[a]._t||0)).slice(0,40),o={};ks.forEach(x=>{o[x]=all[x]});
     localStorage.setItem('hs_ct',JSON.stringify(o));
     if(S.ct.k==='cf'){let co={};try{co=JSON.parse(localStorage.getItem('hs_ct_co2')||'null')||{}}catch(e){}let ch=0;['agn','agtel','agid'].forEach(x=>{const y=ctClean(S.ct.v[x]);if(y&&co[x]!==y){co[x]=y;ch=1}});if(ch)localStorage.setItem('hs_ct_co2',JSON.stringify(co))}
@@ -7561,7 +7589,7 @@ function ctSave(){
     if(S.ct.k==='m3'){const old=ctCo(),co={};['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{const y=ctClean(S.ct.v[x]);if(y)co[x]=y;else if(/^ag(n|tel|id)$/.test(x)&&old[x])co[x]=old[x]});const pt=(S.ct.o||{}).party;if(pt)co.party=pt;if(Object.keys(co).length)localStorage.setItem('hs_ct_co2',JSON.stringify(co))}
   }catch(e){}
 }
-function ctSet(k,src){const l=ctLoad(k,src);S.ct={k,k0:S.ct&&S.ct.k0||'',v:l.v,o:l.o,auto:l.auto,src:l.src,last:l.last}}
+function ctSet(k,src){const l=ctLoad(k,src);S.ct={k,k0:S.ct&&S.ct.k0||'',v:l.v,o:l.o,auto:l.auto,src:l.src,last:l.last,old:l.old,fact:l.fact,a:JSON.parse(JSON.stringify(l.a))}}
 function ctOpen(k,src,back){
   S.sheet={type:'ct',id:src||'',back:back||''};S.ct={k:'',k0:k||'',v:{},o:{}};
   if(k)ctSet(k,src);
@@ -7571,6 +7599,16 @@ function ctAmtNote(key){
   if(CT_AMT_Y.includes(key)&&S.ct.k==='cf'){const y=ctYuanY(S.ct.v[key]);return y?`${rmbUpper(y)}元整 · ￥${y.toFixed(2)}`:''}
   const n=ctYuan(S.ct.v[key]);
   return n?`${rmbUpper(n)}元整 · ￥${ctLower(n)}`:'';
+}
+/* The payments of the 三方 contract against 成交总价 (user, 2026-12-29). Nothing is said while the last parts are still to be filled in. */
+function ctSum(){
+  if(!S.ct||S.ct.k!=='m3')return '';
+  const v=ctVals(),o=ctOpts(),T=ctYuan(v.total),wan=n=>r2(n/1e4)+'万',nm=L=>L.map(x=>x[1]).join('、');
+  const L=[['dep','定金'],['depr','定金余款',o.drest!=='n'],['p1','首期款'],['p2','二期款',o.way2!=='none'],['p3','购房余款']].filter(x=>x[2]!==false),has1=L.filter(x=>ctYuan(v[x[0]])),no=L.filter(x=>!ctYuan(v[x[0]]));
+  if(!T||!has1.length)return '';
+  const sum=has1.reduce((a,x)=>a+ctYuan(v[x[0]]),0),d=T-sum;
+  if(!d||d>0&&no.length&&!ctYuan(v.p3))return '';
+  return nm(has1)+(has1.length>1?'加起来':'')+' '+wan(sum)+'，比成交总价'+(d<0?'多 ':'少 ')+wan(Math.abs(d))+(d>0&&no.length?'，'+nm(no)+'还空着':'')+'，核对一下。';
 }
 /* ---- 自动录入: words → a list to check → into the 清单 ---- */
 const FURN_KEYS=()=>CT_ITEMS.join('、');
@@ -7658,14 +7696,14 @@ function ctHTML(){
     <div class="fgrid" style="grid-template-columns:1fr auto;align-items:end;margin-top:12px"><label class="fld" for="ct_itn"><span>加一样上面没有的</span><input id="ct_itn" type="text" maxlength="20" placeholder="如 麻将桌" autocomplete="off"></label><button class="btn" data-act="ct-itadd">加上</button></div></div>`;
   const fromP=o&&(o.kind==='p'||o.kind==='d')&&k!=='dv'&&(o.kind==='p'||o.type==='过户手续'||o.type==='亲属买卖');
   return `<div class="sh-head"><div><h3>${esc(m.t)}</h3><p>${esc(m.s)}</p></div></div>
-  <div class="sec"><b>可选项</b><p class="note">${k==='m3'?'点选后，合同里的【】自动打 √ 或 ×（多选的没选的打 ×），要写字的空也会填上；再点一下取消，留空手写。':k==='ls'?'个人经纪人签：落款改成签名、按指印；公司签：照原件。':k==='hk'?'个人经纪人签：加上你的身份证号和电话，落款改成签名、按指印；公司签：照原件。':k==='cf'?'交易类型点选后自动打 √ 和 ×；付款方式和备注点选后，另一种写法会从确认书里去掉。再点一下取消，留空手写。':'点选后，另一种写法会从合同里去掉；再点一下取消。'}${c.auto?'已按房源资料先选了几项，核对一下。':''}</p>${k==='m3'?ctLeft(op,c.last):''}
+  <div class="sec"><b>可选项</b><p class="note">${k==='m3'?'点选后，合同里的【】自动打 √ 或 ×（多选的没选的打 ×），要写字的空也会填上；再点一下取消，留空手写。':k==='ls'?'个人经纪人签：落款改成签名、按指印；公司签：照原件。':k==='hk'?'个人经纪人签：加上你的身份证号和电话，落款改成签名、按指印；公司签：照原件。':k==='cf'?'交易类型点选后自动打 √ 和 ×；付款方式和备注点选后，另一种写法会从确认书里去掉。再点一下取消，留空手写。':'点选后，另一种写法会从合同里去掉；再点一下取消。'}${c.auto?'已按房源资料先选了几项，核对一下。':''}</p>${c.old?`<p class="note ctleft">${esc('p' in c.old?'议价最新一轮是 '+c.old.p+'，和这里的成交总价不一样。':'这份是给 '+(c.old.n||'另一位买家')+' 填的，'+(o&&o.buyer?'现在的买家是 ':'最新出价的是 ')+c.old.now+(c.old.amt?'（'+c.old.amt+'万）':'')+'。')}</p><div class="acts mact"><button class="qb" data-act="ct-new">${esc('p' in c.old?'按最新这轮改':'换成'+c.old.now+'的')}</button></div>`:''}${(L=>L.length?`<p class="note ctleft">和房源登记的不一样：${L.join('、')}，核对一下。</p>`:'')(ctClash(op,c.fact))}${k==='m3'?ctLeft(op,c.last):''}
     <div class="ctgs">${CT_OPT[k].map(grp).join('')}</div></div>
   ${items}
   <div class="sec"><b>先填几项</b><p class="note">填了的写进 Word 和全文，没填的留空，打印后手写。</p>
     ${CT_FG[k].map(([gl,keys],gi)=>{
       const fs=CT_FIELDS[k].filter(f=>keys.includes(f[0])&&ctFieldOn(f));if(!fs.length)return '';
       const hint=k==='cf'?(gi===0&&o&&o.kind==='p'?'委托方带出来的是手账里记的称呼，签字前改成身份证上的全名；选“购买”或“承租”会换成买家。':gl==='佣金'?'按元填，自动写出大写和小写（如 20000.00）。':gl==='居间方（你本人）'?'和三方合同共用，填一次以后自动带上。':''):gi===0&&fromP&&k!=='ls'?'卖方、买方带出来的是手账里记的称呼，签约要改成身份证上的全名。':gl==='中介和保证金账户'?'公司名称填一次，下次自动带上；保证金账户不保存，每次现填。':gl==='经纪方'&&k==='hk'?'和三方合同共用，填一次以后自动带上。':gl==='还款安排'?'首期款填三方合同里的那一笔，按万元填。“共＿页”打印后手写。':gl==='经纪方'?(k==='m3'&&op.party==='ind'?'姓名、电话、身份证号、地址和佣金约定填一次，下次自动带上。落款留空，签约时你亲笔签名、按指印。':'公司全称、简称、地址和佣金约定填一次，下次自动带上。'):gl==='甲方收款账户'?'收款账户不保存，每次现填。':gl==='金额'&&k==='m3'?'按万元填，合同里自动写出大写和小写（如 710000.00）。':'';
-      return `${gl?`<div class="ctfh">${esc(gl)}</div>`:''}<div class="fgrid ctf">${fs.map(fld).join('')}</div>${hint?`<p class="note ctfn">${hint}</p>`:''}`}).join('')}
+      return `${gl?`<div class="ctfh">${esc(gl)}</div>`:''}<div class="fgrid ctf">${fs.map(fld).join('')}</div>${gl==='金额'&&k==='m3'?`<p class="note ctleft" id="ctsum">${esc(ctSum())}</p>`:''}${hint?`<p class="note ctfn">${hint}</p>`:''}`}).join('')}
   </div>
   <div class="acts ctacts"><button class="btn" data-act="ct-copy">复制全文</button>${set?'<button class="btn ctclr" data-act="ct-clear">全部清空</button>':''}</div>
   <details class="sec ctd"${c.full?' open':''}><summary><b>看全文</b></summary><div class="ctx" id="ctfull">${ctText(k,ctVals(),op).map(l=>ctLineHTML(l,k)).join('')}</div></details>
@@ -7682,6 +7720,7 @@ function ctCwNote(){
   if((d.cw||'')!==k||m.map(x=>x.t).join('|')!==(d.mats||[]).map(x=>x.t).join('|'))put({...d,cw:k,mats:m});
 }
 function ctRefresh(){
+  const sm=$('#ctsum');if(sm)sm.textContent=ctSum();
   const f=$('#ctfull');if(f)f.innerHTML=ctText(S.ct.k,ctVals(),ctOpts()).map(l=>ctLineHTML(l,S.ct.k)).join('');
   const set=Object.keys(ctVals()).length+ctChosen(S.ct.k,ctOpts()).length,dl=document.querySelector('[data-act="ct-dl"]');
   if(dl)dl.textContent=set?'下载选好的 Word':'下载 Word';
@@ -7725,7 +7764,7 @@ function ctRest(p){
 function ctNoteDraft(k,v,o){
   const p=S.sheet&&S.items.get(S.sheet.id);if(!p||p.kind!=='p'||isRent(p)||S.viewer)return;
   const t=ctDealMoney(k,v,o);if(!t||!(t.price||t.p1))return;
-  if(!p.prog){const lo=ctLastOffer(p);put({...p,ctm:{...(k==='hk'?p.ctm||{}:{}),...t,c:lo?lo.c.id:'',ts:Date.now()}});return}
+  if(!p.prog){const lo=ctLastOffer(p);put({...p,ctm:{...(k==='hk'?p.ctm||{}:{}),...t,c:(S.ct&&S.ct.a||{}).b||(lo?lo.c.id:''),ts:Date.now()}});return}
   const g=p.prog,m=g.m||{},up={};
   if(t.help&&!g.debt)up.debt='dp';
   if(g.loan&&!flNum(m.loan)&&ctLoan(t))up.m={...m,loan:ctLoan(t)};
@@ -7775,6 +7814,7 @@ function ctBack(){
   S.ct=null;return false;
 }
 function ctAct(a,el){
+  if(a==='ct-new'){if(S.ct.old)ctRenew();return}
   if(a==='ct-k'){ctSet(el.dataset.v,S.sheet.id);S.resetTop=true;renderSheet(true)}
   else if(a==='ct-o'){const g=el.dataset.g,x=el.dataset.v,o={...ctOpts()},G=(CT_OPT[S.ct.k]||[]).find(y=>y.g===g);
     if(G&&G.m){const arr=Array.isArray(o[g])?o[g].slice():[];const i=arr.indexOf(x);if(i>=0)arr.splice(i,1);else arr.push(x);if(arr.length)o[g]=arr;else delete o[g]}
@@ -7803,7 +7843,7 @@ function ctAct(a,el){
   else if((a==='ct-dl'||a==='ct-copy')&&S.ct.fi&&(S.ct.fi.res||[]).some(x=>x.on)){toast('核对中的物品还没进清单，先点“加进清单”或“返回修改”');const x=$('#sheet [data-act="ct-fi-add"]');if(x)x.scrollIntoView({block:'center'})}
   else if(a==='ct-dl')ctDownload();
   else if(a==='ct-copy')copyOut(ctPlain(S.ct.k,ctVals(),ctOpts()),'已复制全文，可以粘贴到微信');
-  else if(a==='ct-clear'){const keep={};let o0={};if(S.ct.k==='m3'){['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{if(S.ct.v[x])keep[x]=S.ct.v[x]});if(S.ct.o&&S.ct.o.party)o0={party:S.ct.o.party}}if(S.ct.v.fw)keep.fw=S.ct.v.fw;if(S.ct.k==='cf'||ctAg(S.ct.k)&&S.ct.k!=='m3')['agn','agtel','agid'].concat(S.ct.k!=='cf'?['co']:[]).forEach(x=>{if(S.ct.v[x])keep[x]=S.ct.v[x]});if((S.ct.k==='hk'||S.ct.k==='ls')&&S.ct.o&&S.ct.o.party)o0={party:S.ct.o.party};if(CT_ROWS[S.ct.k])keep.items=[];S.ct.v=keep;S.ct.o=o0;S.ct.last=[];S.ct.auto=false;ctCwNote();ctSave();renderSheet(true);toast('已清空')}
+  else if(a==='ct-clear'){const keep={};let o0={};if(S.ct.k==='m3'){['co','cob','coaddr','comm','agn','agtel','agid','agaddr'].forEach(x=>{if(S.ct.v[x])keep[x]=S.ct.v[x]});if(S.ct.o&&S.ct.o.party)o0={party:S.ct.o.party}}if(S.ct.v.fw)keep.fw=S.ct.v.fw;if(S.ct.k==='cf'||ctAg(S.ct.k)&&S.ct.k!=='m3')['agn','agtel','agid'].concat(S.ct.k!=='cf'?['co']:[]).forEach(x=>{if(S.ct.v[x])keep[x]=S.ct.v[x]});if((S.ct.k==='hk'||S.ct.k==='ls')&&S.ct.o&&S.ct.o.party)o0={party:S.ct.o.party};if(CT_ROWS[S.ct.k])keep.items=[];S.ct.v=keep;S.ct.o=o0;S.ct.last=[];S.ct.auto=false;S.ct.old=null;ctCwNote();ctSave();renderSheet(true);toast('已清空')}
 }
 /* ---------- promo copy from 代办业务: let people know the agent handles the paperwork. Topic posts use the agent's own steps, materials and current durations, so they are concrete; case posts come from finished jobs and carry only the job type, town, time taken and steps (no names, address, fee, family matters or dispute). Never promises a job will succeed. ---------- */
 const DAI_TOPICS=[
@@ -8192,8 +8232,8 @@ function daiAct(a,id,el){
   else if(a==='dai-prog-copy')copyOut(daiProgText(d),'已复制，可以粘贴到微信');
   else if(a==='dai-mat-copy'){const sd=el.dataset.side||'',t=daiMatText(d,sd);if(t)copyOut(t,'已复制'+(sd==='o'?'卖方':sd==='b'?'买方':'')+'材料清单，可以粘贴到微信')}
   else if(a==='dai-medit'){S.matDel=S.matDel===d.id?'':d.id;renderSheet(true)}
-  else if(a==='dai-mdel'){const i=Number(el.dataset.i);put({...d,mats:(d.mats||[]).filter((x,j)=>j!==i)},{keep:true});renderSheet(true)}
-  else if(a==='dai-madd'){const t=(($('#d_madd')||{}).value||'').trim();if(!t){toast('先写上材料名称');return}put({...d,mats:(d.mats||[]).concat([{t}])},{keep:true});renderSheet(true)}
+  else if(a==='dai-mdel'){const i=Number(el.dataset.i);put({...d,mats:(d.mats||[]).filter((x,j)=>j!==i)});renderSheet(true)}
+  else if(a==='dai-madd'){const t=(($('#d_madd')||{}).value||'').trim();if(!t){toast('先写上材料名称');return}put({...d,mats:(d.mats||[]).concat([{t}])});renderSheet(true)}
   else if(a==='dai-pay'||a==='dai-payall'){
     const amt=a==='dai-payall'?daiOwe(d):Number((($('#d_pay')||{}).value||'').trim());
     if(!(amt>0)){toast('先填这次收了多少');return}
@@ -8202,7 +8242,7 @@ function daiAct(a,id,el){
   else if(a==='dai-finish'){put({...d,status:'已办完',logs:log('标记办完')});re();toast('已办完'+(daiOwe(d)>0?'，代办费还差 '+daiOwe(d)+' 元':''))}
   else if(a==='dai-cancel'){put({...d,status:'取消',logs:log('客户不办了')});re();toast('已标记不办')}
   else if(a==='dai-reopen'){put({...d,status:'进行中',logs:log('重新打开')});re()}
-  else if(a==='dai-del'){if(S.daiDel!==id){S.daiDel=id;renderSheet(true);clearTimeout(S.daiDelT);S.daiDelT=setTimeout(()=>{S.daiDel=''},4000);return}S.daiDel='';del(id);S.sheet=null;renderSheet();render();toast('已删除')}
+  else if(a==='dai-del'){if(S.daiDel!==id){S.daiDel=id;renderSheet(true);clearTimeout(S.daiDelT);S.daiDelT=setTimeout(()=>{S.daiDel=''},4000);return}S.daiDel='';forget([d]);del(id);S.sheet=null;renderSheet();render();toast('已删除')}
 }
 const TITLES={props:'房源',clients:'客户',dai:'代办业务',todo:'待办'};
 const navTabs=()=>Object.keys(TITLES).filter(k=>k!=='dai'||ON('dai'));
@@ -8322,7 +8362,7 @@ async function exportAll(){
    deleted on this phone stays deleted, and nothing here is removed. basic: only what a colleague's shared view shows (PUB),
    without the 房号, owner, 底价, keys and passwords, 成交要点 or notes. */
 /* What belongs to the agent who recorded it, not to the listing: his reminders, his picks, where he posted it, his deal in progress. own: the file made for his own other version when the clipboard fails. */
-const MINE=['next','star','ofb','care','pushed','promo','buyer','prog','dealOld','taxIn','loanIn','phx'];
+const MINE=['next','star','ofb','care','pushed','promo','buyer','prog','dealOld','ctm','taxIn','loanIn','phx'];
 const notMine=o=>{const x={...o};MINE.forEach(k=>{delete x[k]});return x};
 /* A listing's follow-ups as a colleague may read them (user, 2026-12-28): what was said and offered stays, who the client is does not. A name the owner also goes by, or that stands in the address, is left alone. */
 function anonLog(t,p){
@@ -8334,24 +8374,24 @@ function anonLog(t,p){
 }
 const forMate=p=>{const x=notMine(p);if(Array.isArray(p.logs))x.logs=p.logs.map(l=>l&&l.t?{...l,t:anonLog(l.t,p)}:l);return x};
 async function exportShare(basic,own){
-  const items=[],ps=props().filter(p=>!p.sample);
-  if(!ps.length){toast('还没有房源可以导出');return}
+  const items=own?clients().filter(o=>!o.sample).concat(dais()):[],ps=props().filter(p=>!p.sample);
+  if(!ps.length&&!items.length){toast('还没有房源可以导出');return}
   toast(basic?'正在准备房源基础信息…':'正在准备房源同步文件…');
   /* The basic file also carries 底价 (用户 2026-12-19): colleagues working the same listing need the owner's bottom line. */
   ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),...Object.fromEntries(['pUntil','pre','dev','permit'].filter(k=>has(p[k])).map(k=>[k,p[k]]))/* 视频号必标信息要用 */,created:p.created||0,updated:p.updated||0}:own?p:forMate(p)));
   items.push(...await photosFor(ps));
   const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
-  download((basic?'房源基础信息_':'房源同步_')+(who?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,...(own?{own:1}:{}),exported:new Date().toISOString(),from:who,items},null,1));
+  download((basic?'房源基础信息_':own?'自己两边同步_不要发给别人_':'房源同步_')+(who&&!own?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,...(own?{own:1}:{}),exported:new Date().toISOString(),from:who,items},null,1));
 }
 /* The agent's own two copies (Claude and the phone edition) kept in step through the clipboard: one tap on each side, no file.
    All listings go across, with photos only for listings changed since the last copy (or the past two weeks), kept under about
    3 MB; the paste merges exactly like a colleague's file. The clipboard is emptied after a paste, since it held owners' phones. */
 async function syncCopy(){
-  const ps=props().filter(p=>!p.sample);if(!ps.length){toast('还没有房源可以同步');return}
+  const ps=props().filter(p=>!p.sample),ds=dais();
   let last=0;try{last=+(localStorage.getItem('hs_sync_out')||0)||0}catch(e){}
   /* Clients go too: this is only between your own two versions. Files for colleagues (exportShare) never carry clients. */
-  const cs=all().filter(o=>o.kind==='c'&&!o.deleted&&!o.sample);
-  const since=Math.min(last,Date.now()-14*864e5),items=ps.concat(cs);
+  const cs=clients().filter(o=>!o.sample);if(!ps.length&&!cs.length&&!ds.length){toast('还没有资料可以同步');return}
+  const since=Math.min(last,Date.now()-14*864e5),items=ps.concat(cs,ds);
   let size=JSON.stringify(items).length,skipped=0;
   for(const p of ps.filter(p=>(p.updated||0)>=since).sort(byUpdated)){
     if(col&&!p.thumb)continue;
@@ -8362,7 +8402,7 @@ async function syncCopy(){
   }
   const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),from:'',items});
   try{await navigator.clipboard.writeText(text);try{localStorage.setItem('hs_sync_out',String(Date.now()))}catch(e){}
-    toast('已复制 '+ps.length+' 套房源'+(cs.length?'、'+cs.length+' 位客户':'')+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
+    toast('已复制 '+ps.length+' 套房源'+(cs.length?'、'+cs.length+' 位客户':'')+(ds.length?'、'+ds.length+' 张代办单':'')+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
   catch(e){toast('复制没成功，改成导出文件');exportShare(false,true)}
 }
 function syncTry(t){
@@ -8400,6 +8440,7 @@ function mergeProp(cur,o,other){
   /* Which photos were deleted is each side's own affair: the other may still have them. */
   if(cur.phx)m.phx=cur.phx;else delete m.phx;
   const l=keepPropLogs(cur,o);m.logs=l?l.logs:cur.logs||o.logs||[];
+  if(!other){const q=progMerge(m,o,cur);if(q!==m){m.prog=q.prog;m.next=q.next;if(q.care)m.care=q.care}}
   if(cur.links||o.links)m.links=[...new Set([...(cur.links||[]),...(o.links||[])])];
   if(cur.vals||o.vals){const vs=new Map();[...(cur.vals||[]),...(o.vals||[])].forEach(x=>x&&x.id&&vs.set(x.id,x));m.vals=[...vs.values()]}
   return m;
@@ -8432,6 +8473,55 @@ function takePhotos(arr,got,fresh,same,late){
   if(more.size)Promise.all([...more].map(([pid,l])=>addMissingPhotos(pid,l,late.has(pid)))).then(a=>{const k=a.reduce((x,y)=>x+y,0);if(k){render();if(S.sheet)renderSheet(true);setTimeout(()=>toast('补上了 '+k+' 张照片'),1600)}});
   return n;
 }
+/* Steps ticked on either side are kept; what the later copy says about a step (ticked, or taken back) stands. */
+function stepsMerge(nw,old){
+  if(!nw||!old)return nw||old;
+  const m={...nw};
+  Object.keys(old).forEach(k=>{const a=nw[k],b=old[k];if(b&&!a)m[k]=b;else if(b&&b.done&&!('done' in a))m[k]={...b,...a,done:b.done}});
+  return m;
+}
+/* The same deal on both copies: neither the buyer nor the deals put aside before it have changed. */
+function progMerge(m,nw,old){
+  if(!nw.prog||!old.prog||(nw.buyer||'')!==(old.buyer||'')||JSON.stringify(nw.dealOld||0)!==JSON.stringify(old.dealOld||0))return m;
+  const st=stepsMerge(nw.prog.s,old.prog.s);if(JSON.stringify(st)===JSON.stringify(nw.prog.s))return m;
+  const q={...m,prog:{...nw.prog,s:st}};if(old.care&&!q.care)q.care=old.care;q.next=progPlan(q);return q;
+}
+/* Two copies of one 代办 job (user, 2026-12-29): the later one's fields, with the steps, the notes and the money taken on both. */
+const daiSaid=o=>Math.max(0,...(o.logs||[]).filter(l=>l&&/^(?:标记办完|客户不办了|重新打开)$/.test(l.t)).map(l=>l.ts||0));
+function mergeDai(nw,old){
+  const m={...old,...nw},key=x=>x.ts+'|'+x.t,only=(a,b)=>{const at=new Set((b||[]).map(key));return (a||[]).filter(x=>x&&!at.has(key(x)))},got1=x=>Number((String(x.t).match(/^收代办费 (\d+(?:\.\d+)?) 元$/)||[])[1]||0);
+  /* The same sum noted on both sides within three days is one payment written down twice. */
+  const twin=only(nw.logs,old.logs).filter(got1),more=only(old.logs,nw.logs).filter(x=>{const a=got1(x),i=a?twin.findIndex(y=>got1(y)===a&&Math.abs((y.ts||0)-(x.ts||0))<3*864e5):-1;if(i>=0)twin.splice(i,1);return i<0});
+  const got=more.reduce((a,x)=>a+got1(x),0),had=Number(nw.paid)||0,was=Number(old.paid)||0,sum=r2(had+got);
+  if(got&&had!==was)m.paid=Number(m.fee)>0&&sum>Number(m.fee)?Math.max(had,was):sum;
+  if(more.length)m.logs=(nw.logs||[]).concat(more).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  m.st=stepsMerge(nw.st,old.st)||{};
+  if(daiSaid(old)>daiSaid(nw))m.status=old.status;
+  else if(daiOpen(m)&&JSON.stringify(m.st)!==JSON.stringify(nw.st||{})&&!daiNext(m)&&!daiCourtNext(m))m.status='已办完';
+  return m;
+}
+/* One job coming in, from the sync or a backup. Returns what happened: 1 new, 2 brought up to date, 3 only added to, 0 nothing. */
+function takeDai(o){
+  const cur=S.items.get(o.id);
+  if(!cur){put({...o},{at:o.updated||Date.now()});return 1}
+  if((cur.updated||0)>=(o.updated||0)){const m=mergeDai(cur,o);if(Object.keys(m).every(k=>JSON.stringify(m[k])===JSON.stringify(cur[k])))return 0;put(m,{keep:true});return 3}
+  put(mergeDai(o,cur),{at:o.updated||Date.now()});return 2;
+}
+/* The two copies may have come from different sides: what a listing and its job share goes by the listing, where every such change is also written. */
+function daiPairs(){
+  dais().forEach(d=>{
+    const p=daiP(d);if(!p||!p.prog||p.status!=='已成交'||isRent(p)||!daiPayOK(d.type)||!daiOpen(d)||(daiOfP(p)||{}).id!==d.id)return;
+    daiFlowSync(d,p);
+    const x=S.items.get(d.id),a=progOf(p),st={...daiSt(x)},on=daiSteps(x),ps=progSteps(p);let ch=false;
+    FL_SHARED.forEach(k=>{
+      if(!on.includes(k)||!ps.includes(k))return;
+      const u=a[k]||{},w=st[k]||{};
+      if((u.done||'')===(w.done||'')&&(u.done||(u.plan||'')===(w.plan||'')&&(u.plan2||'')===(w.plan2||'')))return;
+      st[k]={...w,plan:u.plan||'',plan2:u.plan2||''};if(u.done||'done' in w)st[k].done=u.done||'';ch=true;
+    });
+    if(ch)put({...x,st},{keep:true});
+  });
+}
 /* This side is newer, so its fields stay; but follow-ups written only on the other side are added, or they would never come across (after the reverse sync both copies carry the same time). The record keeps its own time. */
 function keepPropLogs(cur,o){
   /* The same line back from a colleague, with the client's name taken out, is not a new one: ours, with the name, stays. */
@@ -8443,10 +8533,16 @@ function keepClientRecords(cur,o){
   ['logs','views','offers','inq','appts'].forEach(k=>{if(k in mm&&sig(mm[k])!==sig(cur[k])){m[k]=mm[k];ch=true}});
   return ch?m:null;
 }
+/* This side's copy stays, with what only the other side has: follow-ups, and (your own two versions) steps ticked there. */
+function keepProp(cur,o,mine){
+  const l=keepPropLogs(cur,o),b=l||cur,m=mine?progMerge(b,cur,o):b;
+  return m===cur?null:m;
+}
 function importShare(j){
+  let dAdd=0,dUpd=0,mD=0;const mine=!!(j.sync||j.own);
   let add=0,upd=0,keep=0,cAdd=0,cUpd=0,cKeep=0,mP=0,mC=0;const got=new Set(),fresh=new Set(),same=new Set(),late=new Set();
-  /* Clients only come in from your own sync (复制房源和客户), never from a colleague's file. */
-  if(j.sync)(j.items||[]).forEach(o=>{
+  /* Clients and 代办 only come in from your own other version, never from a colleague's file. */
+  if(mine)(j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='c'||o.deleted||o.sample)return;
     if(isGone(o.id)){cKeep++;return}
     const cur=S.items.get(o.id);
@@ -8456,19 +8552,23 @@ function importShare(j){
   (j.items||[]).forEach(o=>{
     if(!o||!o.id||o.kind!=='p'||o.deleted)return;
     if(isGone(o.id)){keep++;return}
-    if(!j.sync&&!j.own)o=notMine(o);
+    if(!mine)o=notMine(o);
     const cur=S.items.get(o.id);
-    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepPropLogs(cur,o);if(m){put(m,{keep:true});mP++}((cur.updated||0)===(o.updated||0)?same:late).add(o.id)}keep++;return}
+    if(cur&&(cur.deleted||(cur.updated||0)>=(o.updated||0))){if(!cur.deleted){const m=keepProp(cur,o,mine);if(m){put(m,{keep:true});mP++}((cur.updated||0)===(o.updated||0)?same:late).add(o.id)}keep++;return}
     /* The basic file leaves the door number out of the name: a fuller name already here stays. */
     if(cur&&j.basic&&o.name&&String(cur.name||'').startsWith(o.name))o={...o,name:cur.name};
-    const m=cur?mergeProp(cur,o,!j.sync):{...o};if(!cur){fresh.add(o.id);newPhx(m,j.items)}
+    const m=cur?mergeProp(cur,o,!mine):{...o};if(!cur){fresh.add(o.id);newPhx(m,j.items)}
     /* arr: when it reached this side. Kept from this side on updates, so a listing you recorded never shows up as new because a colleague sent it back. */
     if(!cur)m.arr=Date.now();else if(cur.arr)m.arr=cur.arr;else delete m.arr;
     put(m,{at:o.updated||Date.now()});cur?upd++:add++;got.add(o.id);
   });
+  if(mine){
+    (j.items||[]).forEach(o=>{if(!o||!o.id||o.kind!=='d'||o.deleted||isGone(o.id))return;const r=takeDai(o);if(r===1)dAdd++;else if(r===2)dUpd++;else if(r===3)mD++});
+    daiPairs();
+  }
   takePhotos(j.items||[],got,fresh,same,late);
-  const cMsg=j.sync&&(cAdd||cUpd)?'；客户新增 '+cAdd+' 位，更新 '+cUpd+' 位':'';
-  const more=mP+mC,mMsg=more?'；另一边多记的跟进已补上（'+[mP?mP+' 套房源':'',mC?mC+' 位客户':''].filter(Boolean).join('、')+'）':'';
+  const cMsg=(cAdd||cUpd?'；客户新增 '+cAdd+' 位，更新 '+cUpd+' 位':'')+(dAdd||dUpd?'；代办单新增 '+dAdd+' 张，更新 '+dUpd+' 张':'');
+  const more=mP+mC+mD,mMsg=more?'；另一边多记的已补上（'+[mP?mP+' 套房源':'',mC?mC+' 位客户':'',mD?mD+' 张代办单':''].filter(Boolean).join('、')+'）':'';
   toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':'')+mMsg:cMsg?'已同步'+cMsg.slice(1)+mMsg:more?'你这边都是最新的'+mMsg:keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
   render();
 }
@@ -8483,14 +8583,14 @@ function importBackup(j,arr){
     if(!cur){const n={...o};newPhx(n,arr);fresh.add(o.id);put(n,{at});add++;got.add(o.id);return}
     if((cur.updated||0)>=(o.updated||0)){
       if(o.kind==='p'&&!cur.deleted)((cur.updated||0)===(o.updated||0)?same:late).add(o.id);
-      const m=cur.deleted?null:o.kind==='c'?keepClientRecords(cur,o):keepPropLogs(cur,o);
+      if(o.kind==='d'){if(takeDai(o)===3)more++;keep++;return}
+      const m=cur.deleted?null:o.kind==='c'?keepClientRecords(cur,o):keepProp(cur,o,true);
       if(m){put(m,{keep:true});more++}
       keep++;return;
     }
-    const m=o.kind==='c'?mergeClient(cur,o):o.kind==='p'?mergeProp(cur,o):{...cur,...o},l=o.kind==='d'?keepPropLogs(o,cur):null;
-    if(l)m.logs=l.logs;
-    put(m,{at});upd++;got.add(o.id);
+    put(o.kind==='c'?mergeClient(cur,o):o.kind==='p'?mergeProp(cur,o):mergeDai(o,cur),{at});upd++;got.add(o.id);
   });
+  daiPairs();
   const ph=takePhotos(arr,got,fresh,same,late);
   toast(!upd&&!keep?(add?'已导入 '+(add+ph)+' 条记录':'文件里没有记录'):'已导入备份：新增 '+add+' 条，更新 '+upd+' 条'+(keep?'；'+keep+' 条你这边已经是最新的，没有覆盖':'')+(more?'；备份里多记的跟进补上了 '+more+' 条':''));
   render();
@@ -8689,8 +8789,8 @@ async function autoFromNote(id,added,onlyEmpty){
   noteFindings({...p,note:added}).forEach(f=>{
     if(f.type==='tag'){o.tags=normTags(tagsOf(o).concat([f.tag]));done.push('标签 '+f.tag)}
     else if(f.type==='over2'){o.over2='是';done.push('满 2 年：是')}
-    else if(f.type==='shops'){o.shops=f.n;done.push('铺位：'+f.n+'个')}
-    else if(f.type==='units'){o.units=f.n;done.push('总套数：'+f.n+'套')}
+    else if(f.type==='shops'){o.shops=Number(f.n);done.push('铺位：'+f.n+'个')}
+    else if(f.type==='units'){o.units=Number(f.n);done.push('总套数：'+f.n+'套')}
     else if(f.type==='lift'){o.lift=f.v;done.push('电梯：'+f.v)}
     else if(f.type==='deco'){o.deco=f.v;done.push('装修：'+f.v)}
   });
@@ -8702,7 +8802,7 @@ async function autoFromNote(id,added,onlyEmpty){
     else r=readUpd(added,p);
     if(r&&sampleFn&&typeof r==='object'&&!Array.isArray(r))r={...layUpd(added,p),...r};
     p=S.items.get(id);if(!p)return;
-    o={...p,tags:o.tags||p.tags,over2:o.over2||p.over2,shops:has(o.shops)?o.shops:p.shops,lift:o.lift||p.lift,deco:o.deco||p.deco};
+    o={...p,tags:o.tags||p.tags,over2:o.over2||p.over2,shops:has(o.shops)?o.shops:p.shops,units:has(o.units)?o.units:p.units,lift:o.lift||p.lift,deco:o.deco||p.deco};
     const st=pState(p),LAY=['rooms','halls','baths'];let lay=false;
     diffChanges(p,r,UPD_KEYS.p.filter(k=>k!=='status'&&!byFinding.has(k)&&(!UPD_FACTS.includes(k)||tfShown(k,st)))).forEach(x=>{
       if(onlyEmpty&&has(p[x.k]))return;
@@ -9187,7 +9287,7 @@ document.addEventListener('click',e=>{
     else if(a==='cfg-qa'){S.cfg.qa=el.dataset.v;saveCfg();render();renderSheet(true)}
     else if(a==='conf-cat'){const p=S.items.get(id);if(p){put({...p,cat:el.dataset.v});render();toast('已改成'+el.dataset.v+'，月供按商业性质算')}}
     else if(a==='conf-home'){const p=S.items.get(id);if(p){put({...p,homeOk:1});render();toast('已记下，不再提醒')}}
-    else if(a==='fac-set'){const p=S.items.get(id);if(p){saveLoanIn();put({...p,fac:el.dataset.v});renderSheet(true);updateLoan();render();toast('已记为'+el.dataset.v)}}
+    else if(a==='fac-set'){saveLoanIn();const p=S.items.get(id);if(p){put({...p,fac:el.dataset.v});renderSheet(true);updateLoan();render();toast('已记为'+el.dataset.v)}}
     else if(a==='conf-untag'){const p=S.items.get(id);if(p){put({...p,tags:tagsOf(p).filter(x=>x!==el.dataset.v)});render();toast('已去掉“'+el.dataset.v+'”')}}
     else if(a==='note-tag'){const p=S.items.get(id);if(p){put({...p,tags:normTags(tagsOf(p).concat([el.dataset.v]))});render();toast('已加上“'+el.dataset.v+'”')}}
     else if(a==='note-add'){
@@ -9352,7 +9452,7 @@ document.addEventListener('click',e=>{
     else if(a==='exp-share')exportShare(false);
     else if(a==='sync-copy')syncCopy();
     else if(a==='sync-paste')syncPaste();
-    else if(a==='sync-go'){const t=($('#syncin')||{}).value||'';if(/fy-listings/.test(t)){closeSheet();if(!syncTry(t))toast('粘贴的内容不完整，回另一边再点一次“复制房源和客户”')}else toast('粘贴的不是同步内容，回另一边点“复制房源和客户”')}
+    else if(a==='sync-go'){const t=($('#syncin')||{}).value||'';if(/fy-listings/.test(t)){closeSheet();if(!syncTry(t))toast('粘贴的内容不完整，回另一边再点一次“复制房源、客户和代办”')}else toast('粘贴的不是同步内容，回另一边点“复制房源、客户和代办”')}
     else if(a==='exp-share-basic')exportShare(true);
     else if(a==='exp-p')exportP();
     else if(a==='exp-c')exportC();
