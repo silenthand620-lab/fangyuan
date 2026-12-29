@@ -6202,8 +6202,8 @@ const taxable=p=>p&&p.kind==='p'&&!isRent(p)&&(TAX_CATS.includes(p.cat)||bizTax(
    土地增值税: with the purchase invoice, its amount plus 5% a year is taken off (财税〔2006〕21号, 国税函〔2010〕220号); with neither invoice nor valuation 5% in 佛山. 个人所得税: 20% of the gain, or 1.5% in 佛山 where the original value cannot be shown (佛山市税务局公告2021年第2号).
    Buyer: 契税 3%, 印花税 0.05% halved to 2027-12-31, 登记费 550 a time (发改价格规〔2016〕2559号). */
 const BTAX={vat:.03,sur:.06,lat:.05,pit:.015,deed:.03,stamp:.00025,reg:550};
-/* A parking space with its own 房产证 is a separate 不动产单元: 契税 at the local 3%, not the flat's rate (财政部 税务总局公告2021年第23号 二(六), 广东省人大常委会 2021-07-30), 登记费 80 (财税〔2019〕45号). The seller's side goes by the 非住宅 rates; 佛山's notice does not name parking spaces, so the agent is told to ask first (checked 2026-12-29). */
-const CW_REG=80,cwTaxOn=p=>!asRentBld(p)&&(['zheng','?'].includes(cwOf(p))||!!(p.taxIn&&p.taxIn.cb));
+/* A parking space with its own 房产证, by the user's formula (2026-12-29): the buyer pays 契税 3% of the assessed price; the seller nothing when the invoice is not below it, otherwise 10% of the assessed price (13% with the 契税) or 20% of the difference, whichever is lower; without an invoice only the first. 登记费 80 (财税〔2019〕45号). */
+const CW_TAX={deed:.03,all:.1,diff:.2,reg:80},cwTaxOn=p=>!asRentBld(p)&&(['zheng','?'].includes(cwOf(p))||!!(p.taxIn&&p.taxIn.cb));
 /* Years the invoice amount grows by: each full 12 months is one; after the first year, more than 6 months left over counts as one too. */
 function heldYears(d){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');if(!m)return null;
@@ -6218,7 +6218,7 @@ function bizTaxCalc(o){
   const cut=paid&&!own,vat=(cut?Math.max(0,B-I):B)/1.03*BTAX.vat,sur=vat*BTAX.sur,S=B-vat,stamp=S*BTAX.stamp;
   const yrs=heldYears(date),lat=cut?latOf(S,I*(1+.05*(yrs||0))+deedOld+sur+stamp):{t:S*BTAX.lat,r:0};
   const real=paid||gift,pit=real?Math.max(0,S-I-deedOld-lat.t-sur-stamp-other)*.2:S*BTAX.pit;
-  const deed=S*BTAX.deed,reg=(o.reg||BTAX.reg)+10*(books-1);
+  const deed=S*BTAX.deed,reg=BTAX.reg+10*(books-1);
   return {biz:true,B,I,S,own,gift,cut,paid,real,yrs,vat:vat+sur,lat:lat.t,latR:lat.r,pit,deed,stamp,reg,buyer:deed+stamp+reg,seller:vat+sur+lat.t+pit+stamp};
 }
 function taxHTML(p){
@@ -6243,8 +6243,7 @@ function taxHTML(p){
   <p class="note" id="x_srcnote"></p>
   ${cwTaxOn(p)?`<div class="ctfh">送的车位（有房产证的才填）</div><div class="fgrid">
     <label class="fld" for="x_cb"><span>车位核价 万</span><input id="x_cb" type="number" inputmode="decimal" step="any" value="${v(t.cb)}"></label>
-    <label class="fld" for="x_ci"><span>车位发票价 万（可不填）</span><input id="x_ci" type="number" inputmode="decimal" step="any" value="${v(t.ci)}"></label>
-    <label class="fld" for="x_cd"><span>车位发票日期（当初买入）</span><input id="x_cd" type="date" value="${v(t.cd)}"></label></div>`:''}
+    <label class="fld" for="x_ci"><span>车位发票价 万（没有不填）</span><input id="x_ci" type="number" inputmode="decimal" step="any" value="${v(t.ci)}"></label></div>`:''}
   <div class="sec"><b>测算结果</b><pre class="copy" id="x_out"></pre></div>
   <div class="foot"><button class="btn" data-act="tax-close">关闭</button><button class="btn pri" data-act="tax-copy">复制给客户</button></div>`;
 }
@@ -6253,9 +6252,13 @@ const srcNote=src=>SRC_OLDTIME.includes(src)?'满 2 年、满五按原业主当�
 /* 住宅 个税核定: 1% (佛山市税务局公告2021年第2号, from 2021-12-10; confirmed by the user 2026-12-25). It was 2% before. */
 const PIT_HOME=.01;
 function taxCalc(){
-  const r=taxMain(),n=id=>Number(($('#'+id)||{}).value)||0,B=n('x_cb')*1e4,src=($('#x_src')||{}).value||'';
-  if(B>0)r.cw=bizTaxCalc({B,I:n('x_ci')*1e4,deedOld:0,other:0,books:1,src:SRC_NOCORE.includes(src)?src:'',date:$('#x_cd').value,reg:CW_REG});
+  const r=taxMain(),n=id=>Number(($('#'+id)||{}).value)||0,B=n('x_cb')*1e4;
+  if(B>0)r.cw=cwTaxCalc(B,n('x_ci')*1e4);
   return r;
+}
+function cwTaxCalc(B,I){
+  const T=CW_TAX,deed=B*T.deed,all=B*T.all,diff=I>0?Math.max(0,B-I)*T.diff:null,way=diff===0?'no':diff!=null&&diff<all?'diff':'all';
+  return {B,I,deed,reg:T.reg,all,diff,way,buyer:deed+T.reg,seller:way==='all'?all:diff};
 }
 function taxMain(){
   if($('#x_bd')){const n=id=>Number(($('#'+id)||{}).value)||0,unit=$('#x_bm').value==='unit',A=n('x_area'),B=unit?n('x_base')*A:n('x_base')*1e4;
@@ -6283,7 +6286,7 @@ const bizLines=r=>[`买方：契税 ${yuan(r.deed)}（3%）；印花税 ${yuan(r
 /* The parking space's own lines, then the two added up. */
 function taxSum(r){
   const w=r.cw,b=r.buyer+(w?w.buyer:0),x=r.seller+(w?w.seller:0);
-  return (w?[`送的车位按核价 ${w.B/1e4}万计算（单独一本证，按非住宅）`].concat(bizLines(w)):[]).concat(`${w?'房子加车位：':''}买方合计 ${yuan(b)}；卖方合计 ${yuan(x)}；合计 ${yuan(b+x)}（约${Math.round((b+x)/100)/100}万）`);
+  return (w?[`送的车位按核价 ${w.B/1e4}万计算（单独一本证，${{no:'按核价 3%',diff:'契税 3% 加差额 20%',all:'按核价 13%'}[w.way]}）`,`买方：契税 ${yuan(w.deed)}（3%）；不动产登记费 ${yuan(w.reg)}`,`卖方：${w.way==='no'?'不用交（发票价不低于核价）':'税费 '+yuan(w.seller)+(w.way==='diff'?'（差额 20%）':'（核价 10%）')}`]:[]).concat(`${w?'房子加车位：':''}买方合计 ${yuan(b)}；卖方合计 ${yuan(x)}；合计 ${yuan(b+x)}（约${Math.round((b+x)/100)/100}万）`);
 }
 function taxText(p,r){
   if(r.biz)return [`【税费估算】${placeOut(p)}`,(r.unit?`按核价 ${r.up.toLocaleString()}元/㎡ × ${r.A}㎡ = ${Math.round(r.B/100)/100}万计算`:`按核价 ${r.B/1e4}万计算`)+'（非住宅，个人名下出售）'].concat(bizLines(r),taxSum(r),[
@@ -6312,7 +6315,7 @@ function bizTaxNote(p,r,byCert){
 function cwTaxNote(p,r){
   if(!cwTaxOn(p))return '';
   const w=r.cw,L=!w?[cwOf(p)==='?'?'这套送车位，上面没算。车位有房产证的要另外交税，填车位核价一起算；人防车位没有证，不用填。':'这套送有证车位，过户要另外交税，上面没算。填车位核价一起算。']:
-    ['车位先按非住宅的税率算，佛山的核定公告没有写明车位，过户前先问税务。房子的核价不要把车位算进去。'].concat(w.paid?[]:[w.gift?'车位没填原业主买入价，个税暂按全额估算，会偏高。':'车位没填发票价，按拿不出发票算；业主有发票的填上再发给客户。'],w.cut&&w.yrs==null?['没填车位发票日期，土地增值税会偏高。']:[]);
+    [w.diff==null?'车位没填发票价，按核价 13% 算；业主有发票的填上，可能更低。':w.way==='no'?'':`车位两种算法：核价 13% 是 ${yuan(w.deed+w.all)}，契税 3% 加差额 20% 是 ${yuan(w.deed+w.diff)}，已用低的（没算登记费）。`,'房子的核价不要把车位算进去。'].filter(Boolean);
   return '\n\n【仅自己可见】'+L.join('\n');
 }
 /* Nothing recorded about 满 2 年: the sum below assumes it is, and says so to the agent (user, 2026-12-22). */
@@ -6474,7 +6477,7 @@ function saveTaxIn(){
   if(![...$('#sheet').querySelectorAll('input,select')].some(e=>e.id!=='x_o2'&&e.id!=='x_o5'&&fldTouched(e)))return;
   const g=k=>$('#x_'+k).value,bd=$('#x_bd');
   const t=bd?{bm:g('bm'),base:g('base'),area:g('area'),books:g('books'),deed:g('deed'),int:g('int'),bd:bd.value!==(p.certDate||'')?bd.value:''}:{bm:g('bm'),base:g('base'),area:g('area'),n:g('n'),books:g('books'),deed:g('deed'),int:g('int')};
-  if($('#x_cb'))['cb','ci','cd'].forEach(k=>{if(g(k))t[k]=g(k)});
+  if($('#x_cb'))['cb','ci'].forEach(k=>{if(g(k))t[k]=g(k)});
   const src=($('#x_src')||{}).value||'',inv=Number(g('inv'));
   /* An invoice price typed here is kept with the listing when none was on record. */
   const add=inv>0&&!has(p.buyPrice)?{buyPrice:inv}:{};
