@@ -3272,7 +3272,11 @@ const PROMO={
  moments:['朋友圈文案','写一条微信朋友圈房源文案：正文不超过6行、150字以内（复制粘贴到朋友圈超过200字会被折叠成一行），口语，分行，第一句是你的判断、最硬的事实，或者一句让人有同感的提问（第二行马上用事实接住）；放不下的细节另起一段，以“【发布时用】”开头，写一句发完在自己评论区补充的话；正文最后用一个二选一的问题收尾；别写成广告。']
 };
 /* ---------- wording that advertising rules and the content platforms reject: asked for in the prompt, then enforced on the output ---------- */
+/* What goes on around a house or happened in it (user, 2026-12-29: a line of that sort had gone from the private note into a post): told to a serious buyer in person, never written in public.
+   It gets a post taken down, turns the owner and the neighbours against the agent, and nobody comes for it. */
+const NOPUB=/站街|企街|流莺|失足妇女|发廊妹|按摩女|卖淫|嫖|色情|情色|红灯区|黄赌毒|涉黄|赌博|赌场|赌档|聚赌|吸毒|贩毒|毒品|瘾君子|凶宅|命案|凶杀|杀过?人|死过人|死人|非正常死亡|自杀|跳楼(?!价)|吊颈|上吊|闹鬼|坟|墓地|公墓|殡仪馆|火葬场|灵堂|骨灰|治安[^，,。；;\s]{0,3}(?:差|乱|不好|不太好|不行)|烂仔|黑社会|龙蛇混杂|人员[^，,。；;\s]{0,2}(?:复杂|混杂|太杂|很杂)/;
 const BAN=[
+ [new RegExp('[^，,。；;！!？?：:\\n]*(?:'+NOPUB.source+')[^，,。；;！!？?\\n]*[，,；;]?','g'),''],
 /* Return talk dressed as lifestyle. */
  [/印钞机|躺着(收租|赚钱|还贷)|财务自由|以租养贷|租金(完全)?(覆盖|抵消|抵扣)(月供|房贷)/g,''],
  /* Pressure and scare phrases (platforms and agency associations act against 制造焦虑). */
@@ -3362,15 +3366,18 @@ const decoWord=p=>NODECO.includes(p.cat)||asRentBld(p)?'':p.deco==='简装'?'可
 /* Factories and shops for sale are bought to collect rent or to run a business in: same investor questions, plus what an owner-occupier checks. Rentals are left as they are. */
 /* 单家 buyers buy a way of living: paint the life, keep figures to one short line. */
 /* Concrete details from the note that a buyer may see (layout, frontage, road width…): anything about the owner, money, deal hurdles or contact is dropped. */
+/* The note is the agent's own: a fault written there stays there. One he wants to own up to goes under 不足 in the promo box. Said not to be so ("没水浸过", "不漏水") it may be told. */
+const NOTE_BAD=/小偷|盗窃|打架|高压线|变电站|信号塔|基站|垃圾|化粪|污水|排污|臭|异味|噪音|噪声|[很好太有点]吵|漏水|渗水|裂缝|开裂|白蚁|老鼠|发霉|潮湿|水浸|浸水|浸过|积水|路冲|风水[^，,。；;\s]{0,2}(?:不好|差)|煞|采光[^，,。；;\s]{0,2}(?:差|不好|一般)/g;
+const noteBad=x=>{if(NOPUB.test(x))return true;NOTE_BAD.lastIndex=0;let m;while((m=NOTE_BAD.exec(x)))if(!/不|没|无|未|冇|唔|防/.test(x.slice(Math.max(0,m.index-4),m.index)))return true;return false};
 function promoNote(p){
   const bad=/万|元|价|按揭|欠|抵押|贷款|税|佣|中介|电话|微信|\d{7,}|钥匙|密码|急|炒|投资客|转手|离婚|债|移民|过户|业主|房东|卖家|人情|底|谈/;
   const legal=/村民|村委|居委|社区|一户一宅|划拨|出让|集体|股权|资格|证|登记|取得方式|共有|地号|用途|使用期限|不动产|权利|套内|自用面积|土地性质|国有/,vil=p.village?String(p.village):'';
-  return String(p.note||'').split(/[；;。\n]+/).map(x=>x.trim()).filter(x=>x&&!bad.test(x)&&!legal.test(x)&&!(vil&&x.includes(vil))&&!/^(业主)?自住$|^满[2二两]年|^满五|^五年唯一/.test(x)&&!(asRentBld(p)&&/^出租屋格式/.test(x))&&!OWNER_NOTE.test(x)&&!HURDLES.some(([h,re])=>hurdleHit(h,re,x))).join('；').slice(0,140);
+  return String(p.note||'').split(/[；;。\n]+/).map(x=>x.trim()).filter(x=>x&&!bad.test(x)&&!legal.test(x)&&!noteBad(x)&&!(vil&&x.includes(vil))&&!/^(业主)?自住$|^满[2二两]年|^满五|^五年唯一/.test(x)&&!(asRentBld(p)&&/^出租屋格式/.test(x))&&!OWNER_NOTE.test(x)&&!HURDLES.some(([h,re])=>hurdleHit(h,re,x))).join('；').slice(0,140);
 }
 /* What buyers said they liked on viewings: a real reaction reads as proof. Only the liked points travel; names, prices and worries stay behind. */
 function buyerLikes(p){
   const bad=/万|元|价|贵|便宜|业主|房东|中介|谈|钱|不|^位置$|^地段$|^环境$|^户型$|^整体$|^感觉|还行|不错/,seen=new Set();
-  clients().forEach(c=>viewsOf(c).forEach(v=>{if(v.pid===p.id&&v.like)String(v.like).split(/[、，,；;。\s]+/).map(x=>x.trim()).filter(x=>x&&x.length<=12&&!bad.test(x)).forEach(x=>seen.add(x))}));
+  clients().forEach(c=>viewsOf(c).forEach(v=>{if(v.pid===p.id&&v.like)String(v.like).split(/[、，,；;。\s]+/).map(x=>x.trim()).filter(x=>x&&x.length<=12&&!bad.test(x)&&!NOPUB.test(x)).forEach(x=>seen.add(x))}));
   return [...seen].slice(0,6).join('、');
 }
 /* Minor drawbacks anyone can see from the listing itself (no lift, age, bare shell, west-facing). Platforms ask for both sides and readers distrust copy that only praises; deal hurdles, owner matters and anything private never go in here. */
@@ -3698,16 +3705,16 @@ function structRule(p,kind){
 }
 /* Who the seller is and why they sell stays out of public copy: buyers who read "炒家" or a purchase price feel someone is profiting off them. */
 const SELLER_WORDS=['炒家','炒房','转手','中介业主','投资客','急用钱','资金周转','套现','差价','购入价','发票价','原价','秒卖房','赚'];
-function sellerSafe(t){return String(t||'').split(/[，,；;。\n]+/).map(x=>x.trim()).filter(x=>x&&!SELLER_WORDS.some(w=>x.includes(w))).join('；')}
+function sellerSafe(t){return String(t||'').split(/[，,；;。\n]+/).map(x=>x.trim()).filter(x=>x&&!NOPUB.test(x)&&!SELLER_WORDS.some(w=>x.includes(w))).join('；')}
 /* Same filter, but a sentence keeps its commas, so "一楼客厅厨房，二三楼各两房一卫" stays one thought. */
-function sellerSafeKeep(t){return String(t||'').split(/[。；;！!\n]+/).map(l=>l.split(/[，,]/).map(x=>x.trim()).filter(x=>x&&!SELLER_WORDS.some(w=>x.includes(w))).join('，')).filter(Boolean).join('\n')}
+function sellerSafeKeep(t){return String(t||'').split(/[。；;！!\n]+/).map(l=>l.split(/[，,]/).map(x=>x.trim()).filter(x=>x&&!NOPUB.test(x)&&!SELLER_WORDS.some(w=>x.includes(w))).join('，')).filter(Boolean).join('\n')}
 /* The prompt asks for the writing; the word lists live in cleanCopy, which checks and rewrites the output afterwards. So each red line is said once here, not listed word by word. */
 function redLines(o){
   const p=o.p,k=o.kind||'',estate=o.estate||(p&&ESTATE.includes(p.cat));
   return `红线（生成后还会自动再查一遍）：
 - 只用给你的资料，不编配套、距离、学校、地铁、人流和客户原话。${p?'价格、面积和物业类型要写明'+(limitOf(p)!=='不限'?'，买家资格限制如实写一句':'')+'。':''}
 - 地址最细到镇街${estate?'（'+(p&&p.cat!=='商品房'?'写大厦或小区名':'商品房写小区名')+'，不写楼栋房号）':''}，不写街巷、门牌和村名；不写电话、微信、二维码和站外引导${k==='moments'?'':'，正文也不写“私信”“联系我”'}。
-- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}${p&&loanRule(p)?'\n- '+loanRule(p):''}`;
+- 不写业主身份和出售原因；不用“最好、最便宜、第一、唯一、首选”这类绝对化说法（“最后”“第一次”“第一顺序继承人”“满五唯一”这类正常说法可以用），不说升值、回报、收益，不写学区学位、急售捡漏、首付分期、几分钟到，不贬低同行。\n- 不写周边的色情、赌博、治安、坟墓、凶宅这类情况，也不评价附近住的是什么人。${S.cfg.ban.length?'另外不用：'+S.cfg.ban.join('、')+'。':''}${p&&loanRule(p)?'\n- '+loanRule(p):''}`;
 }
 const STYLE_LINE='- 语气像本地经纪人跟街坊讲话：短句、大白话；不用广告腔（打造、尽享、坐拥、品质生活）、网络梗和排比口号，不总结升华；同一个卖点只讲一次；例句只看思路，别照抄。';
 /* Who reads it and what they weigh, one or two lines per kind of property. */
@@ -3889,15 +3896,17 @@ function sphStore(more){
 /* The figures the copy was written with. Copy from before 2026-12-29 has none kept: a price changed since tells. */
 const promoKey=o=>[o.price,o.area,o.land].map(x=>has(x)?x:'').join('|');
 function promoOld(o,pr){
-  if(!pr||!pr.text||pr.busy||pr.kind==='sold')return '';
+  if(!pr||!pr.text||pr.busy)return '';
+  if(NOPUB.test(pr.text))return '内容';
+  if(pr.kind==='sold')return '';
   if(pr.f==null)return pr.saved&&o.lastPrice&&o.lastPrice.ts>pr.saved?'价格':'';
   const a=String(pr.f).split('|'),b=promoKey(o).split('|');return a[0]!==b[0]?'价格':a.join()!==b.join()?'面积':'';
 }
 function promoOut(o,pr,busy){
   if(!pr||!(pr.text||busy||pr.err))return '';
   const old=busy?'':promoOld(o,pr);
-  const out=`${old?`<p class="note ctleft">写完以后${old}改过${old==='价格'?'，现在是 '+esc(priceTxt(o)):''}，重新生成再发。</p>`:''}${pr&&pr.err&&!busy&&pr.errText===pr.text?`<p class="note" style="color:var(--warn)">${errLine(pr)}</p>`:''}${pr&&(pr.text||busy)?`<pre class="copy" id="pout">${esc(busy?(pr.text||'生成中…'):splitTail(pr.text)[0]+sphTail(o,pr.kind))}</pre>${!busy&&(pr.kind==='vpost'||isVid(pr.kind))&&pActive(o)&&sphData(o).miss.length?`<p class="note" style="color:var(--warn)">视频号要标明的还缺${esc(sphData(o).miss.map(m=>m[1]).join('、'))}，点“视频号必标信息”补上就会自动带进来。</p>`:''}${!busy&&pr.kind==='moments'?(()=>{const m=splitTail(pr.text)[0],n=momLen(m),l=m.split('\n').filter(x=>x.trim()).length;return `<p class="note">正文 ${n} 字、${l} 行${n<=150&&l<=6?'，粘贴到朋友圈不会被折叠成一行':'，偏长，粘贴到朋友圈可能被折叠'}。</p>`})():''}${!busy&&splitTail(pr.text)[1]?`<div class="sec"><b>${pr.kind==='moments'?'发完在自己评论区补一句':pr.kind==='vpost'?'置顶评论、配图和合集':'置顶评论和合集'}（自己用）</b><pre class="copy" id="prep">${esc(splitTail(pr.text)[1])}</pre>${pr.kind==='vpost'||isVid(pr.kind)?'<p class="note">发抖音的话：抖音已经不能置顶评论，把“置顶评论”那句自己发成第一条评论。</p>':''}<div class="acts mact"><button class="qb" data-act="pin-copy">${pr.kind==='moments'?'复制这一句':'复制置顶评论'}</button></div></div>`:''}${!busy&&pr.hits&&pr.hits.length?`<p class="note" style="color:var(--warn)">已自动替换 ${pr.hits.length} 处可能违规的用词：${esc(pr.hits.join('、'))}。发布前请再读一遍。</p>`:''}${busy?'':`<div class="acts mact"><button class="qb pri" data-act="promo-copy">复制</button>${pr.kind!=='basic'?`<button class="qb" data-act="promo" data-v="${pr.kind}" data-again="1">换一版</button>`:''}</div>`}`:''}`;
-  return pr.saved?`<div class="pold"><details><summary>上次生成：${PROMO[pr.kind][0]}，${fmtTs(pr.saved)}</summary>${out}</details>${old?`<span class="pstale">${old}已改</span>`:'<button class="qb" data-act="promo-copy">复制</button>'}</div>`:out;
+  const out=`${old==='内容'?`<p class="note ctleft">里面写了“${esc((pr.text.match(NOPUB)||[''])[0])}”，不能公开发，点“换一版”重新生成。</p>`:old?`<p class="note ctleft">写完以后${old}改过${old==='价格'?'，现在是 '+esc(priceTxt(o)):''}，重新生成再发。</p>`:''}${pr&&pr.err&&!busy&&pr.errText===pr.text?`<p class="note" style="color:var(--warn)">${errLine(pr)}</p>`:''}${pr&&(pr.text||busy)?`<pre class="copy" id="pout">${esc(busy?(pr.text||'生成中…'):splitTail(pr.text)[0]+sphTail(o,pr.kind))}</pre>${!busy&&(pr.kind==='vpost'||isVid(pr.kind))&&pActive(o)&&sphData(o).miss.length?`<p class="note" style="color:var(--warn)">视频号要标明的还缺${esc(sphData(o).miss.map(m=>m[1]).join('、'))}，点“视频号必标信息”补上就会自动带进来。</p>`:''}${!busy&&pr.kind==='moments'?(()=>{const m=splitTail(pr.text)[0],n=momLen(m),l=m.split('\n').filter(x=>x.trim()).length;return `<p class="note">正文 ${n} 字、${l} 行${n<=150&&l<=6?'，粘贴到朋友圈不会被折叠成一行':'，偏长，粘贴到朋友圈可能被折叠'}。</p>`})():''}${!busy&&splitTail(pr.text)[1]?`<div class="sec"><b>${pr.kind==='moments'?'发完在自己评论区补一句':pr.kind==='vpost'?'置顶评论、配图和合集':'置顶评论和合集'}（自己用）</b><pre class="copy" id="prep">${esc(splitTail(pr.text)[1])}</pre>${pr.kind==='vpost'||isVid(pr.kind)?'<p class="note">发抖音的话：抖音已经不能置顶评论，把“置顶评论”那句自己发成第一条评论。</p>':''}<div class="acts mact"><button class="qb" data-act="pin-copy">${pr.kind==='moments'?'复制这一句':'复制置顶评论'}</button></div></div>`:''}${!busy&&pr.hits&&pr.hits.length?`<p class="note" style="color:var(--warn)">已自动替换 ${pr.hits.length} 处可能违规的用词：${esc(pr.hits.join('、'))}。发布前请再读一遍。</p>`:''}${busy?'':`<div class="acts mact">${old==='内容'?'':'<button class="qb pri" data-act="promo-copy">复制</button>'}${pr.kind!=='basic'?`<button class="qb" data-act="promo" data-v="${pr.kind}" data-again="1">换一版</button>`:''}</div>`}`:''}`;
+  return pr.saved?`<div class="pold"><details><summary>上次生成：${PROMO[pr.kind][0]}，${fmtTs(pr.saved)}</summary>${out}</details>${old?`<span class="pstale">${old==='内容'?'不能发':old+'已改'}</span>`:'<button class="qb" data-act="promo-copy">复制</button>'}</div>`:out;
 }
 /* After a tap the button goes to the top of the page part below the tabs, with the copy starting right under it. */
 function promoShow(k){
