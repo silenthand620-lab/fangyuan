@@ -8479,8 +8479,8 @@ async function exportShare(basic,own){
   /* The basic file also carries 底价 (用户 2026-12-19): colleagues working the same listing need the owner's bottom line. */
   ps.forEach(p=>items.push(basic?{...pubOf(p),...(has(p.floorPrice)?{floorPrice:p.floorPrice}:{}),...Object.fromEntries(['pUntil','pre','dev','permit'].filter(k=>has(p[k])).map(k=>[k,p[k]]))/* 视频号必标信息要用 */,created:p.created||0,updated:p.updated||0}:own?p:forMate(p)));
   items.push(...await photosFor(ps));
-  const who=(myCard().split(/[\s,，、|｜/]+/)[0]||'').replace(/[\\/:*?"<>|]/g,'').slice(0,12);
-  download((basic?'房源基础信息_':own?'自己两边同步_不要发给别人_':'房源同步_')+(who&&!own?who+'_':'')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,...(own?{own:1}:{}),exported:new Date().toISOString(),from:who,items},null,1));
+  /* No name of the agent, in the file name or inside (user, 2026-12-30). */
+  download((basic?'房源基础信息_':own?'自己两边同步_不要发给别人_':'房源同步_')+stamp()+'.json',JSON.stringify({type:'fy-listings',version:1,basic:!!basic,...(own?{own:1}:{}),exported:new Date().toISOString(),items},null,1));
 }
 /* The agent's own two copies (Claude and the phone edition) kept in step through the clipboard: one tap on each side, no file.
    All listings go across, with photos only for listings changed since the last copy (or the past two weeks), kept under about
@@ -8499,7 +8499,7 @@ async function syncCopy(){
     if(size+n>3e6){if(add.length)skipped++;continue}
     items.push(...add);size+=n;
   }
-  const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),from:'',items});
+  const text=JSON.stringify({type:'fy-listings',version:1,sync:1,exported:new Date().toISOString(),items});
   try{await navigator.clipboard.writeText(text);try{localStorage.setItem('hs_sync_out',String(Date.now()))}catch(e){}
     toast('已复制 '+ps.length+' 套房源'+(cs.length?'、'+cs.length+' 位客户':'')+(ds.length?'、'+ds.length+' 张代办单':'')+(skipped?'（'+skipped+' 套的照片太多没带上，可用“导出房源给同事”的文件补）':'')+'，到另一边点“粘贴同步”')}
   catch(e){toast('复制没成功，改成导出文件');exportShare(false,true)}
@@ -8668,7 +8668,7 @@ function importShare(j){
   takePhotos(j.items||[],got,fresh,same,late);
   const cMsg=(cAdd||cUpd?'；客户新增 '+cAdd+' 位，更新 '+cUpd+' 位':'')+(dAdd||dUpd?'；代办单新增 '+dAdd+' 张，更新 '+dUpd+' 张':'');
   const more=mP+mC+mD,mMsg=more?'；另一边多记的已补上（'+[mP?mP+' 套房源':'',mC?mC+' 位客户':'',mD?mD+' 张代办单':''].filter(Boolean).join('、')+'）':'';
-  toast(add||upd?'已同步'+(j.from?' '+j.from+' 的':'')+'房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':'')+mMsg:cMsg?'已同步'+cMsg.slice(1)+mMsg:more?'你这边都是最新的'+mMsg:keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
+  toast(add||upd?'已同步房源：新增 '+add+' 套，更新 '+upd+' 套'+cMsg+(keep||cKeep?'；'+(keep?keep+' 套':'')+(keep&&cKeep?'、':'')+(cKeep?cKeep+' 位客户':'')+'你这边改得更晚或已删除，没有覆盖':'')+mMsg:cMsg?'已同步'+cMsg.slice(1)+mMsg:more?'你这边都是最新的'+mMsg:keep||cKeep?'没有要更新的：你这边都是最新的':'文件里没有房源');
   render();
 }
 /* A full backup coming back in. On an empty phone everything goes in as it was, with its own time. Where this side already has the record, the later edit wins
