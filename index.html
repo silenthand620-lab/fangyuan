@@ -1443,7 +1443,7 @@ const segs=t=>esc(t).split(' · ').map(x=>'<span class="sg">'+nuOf(x)+'</span>')
 /* The same for a list row: the dot belongs to the item after it, and the first dot of a line falls outside the box, so no line ends or starts with one. */
 const segl=t=>esc(t).split(' · ').map(x=>'<span class="sl"><i> · </i>'+nuOf(x)+'</span>').join('');
 /* The premium this buyer pays on top of the price, once it is on record. premBust: 1 when the two together are over his budget, with the 5% leeway the budget itself has;
-   on the client's side those listings come after everything he can pay for (user, 2026-12-30). */
+   those listings come after everything he can pay for, and on the listing's side such clients come after those who can (user, 2026-12-30). */
 const premOf=(c,p)=>!isRent(p)&&eligible(c,p)==='pay'&&Number(p.premium)||0;
 function premBust(c,p){const m=premOf(c,p),v=Number(p.floorPrice)||Number(p.price),b=Number(c.bmax);return m&&v&&b&&v+m>b*1.05?1:0}
 /* Land nature as a buyer reads it: owner-paid premium on 划拨 is simply 国有出让. */
@@ -1823,7 +1823,7 @@ function matchBlock(o){
   const isP=o.kind==='p';
   if(!isActive(o))return '';
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
-  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?0:premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)).slice(0,5);
+  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?premBust(x.o,o):premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)).slice(0,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
   return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
@@ -5914,7 +5914,7 @@ const isNewP=p=>Date.now()-arrivedTs(p)<NEW_DAYS*864e5;
 function newMatchDue(){
   if(!ON('newm'))return [];
   const cs=clients();
-  return props().filter(p=>!p.sample&&pActive(p)&&isNewP(p)).map(p=>({p,cs:cs.map(c=>({c,s:score(c,p)})).filter(x=>x.s>0&&!viewsOf(x.c).some(v=>v.pid===p.id)&&!apptsOf(x.c).some(a=>a.pid===p.id)&&!offersOf(x.c).some(o=>o.pid===p.id)).sort((a,b)=>b.s-a.s).map(x=>x.c)})).filter(x=>x.cs.length).sort((a,b)=>arrivedTs(b.p)-arrivedTs(a.p));
+  return props().filter(p=>!p.sample&&pActive(p)&&isNewP(p)).map(p=>({p,cs:cs.map(c=>({c,s:score(c,p),k:premBust(c,p)})).filter(x=>x.s>0&&!viewsOf(x.c).some(v=>v.pid===p.id)&&!apptsOf(x.c).some(a=>a.pid===p.id)&&!offersOf(x.c).some(o=>o.pid===p.id)).sort((a,b)=>a.k-b.k||b.s-a.s).map(x=>x.c)})).filter(x=>x.cs.length).sort((a,b)=>arrivedTs(b.p)-arrivedTs(a.p));
 }
 function newMatchRow(x){
   const n=x.cs.length,chips=`<div class="fit">${x.cs.slice(0,4).map(c=>`<span>${esc(c.name)}</span>`).join('')}${n>4?`<span>等 ${n} 位</span>`:''}</div>`;
@@ -6580,7 +6580,7 @@ function saveTaxIn(){
 /* Which client, which listing: whatever fits the one already chosen comes first, best first, with its price (or budget) next to it. */
 function pickOpts(kind,other,cur){
   const isP=kind==='p',on=isP?pActive:cActive,list=(isP?props():clients()).filter(on).sort(byUpdated),
-    fit=!other?[]:isP?allMatched(other).filter(on):list.map(c=>({c,s:score(c,other)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).map(x=>x.c),
+    fit=!other?[]:isP?allMatched(other).filter(on):list.map(c=>({c,s:score(c,other),k:premBust(c,other)})).filter(x=>x.s>0).sort((a,b)=>a.k-b.k||b.s-a.s).map(x=>x.c),
     same=x=>!other||(isP?isRent(x)===(other.deal==='租房'):(x.deal==='租房')===isRent(other)),rest=list.filter(x=>!fit.includes(x)),
     opt=x=>{const m=isP?has(x.price)?priceTxt(x):'':budgetTxt(x);return `<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.name)}${isP&&x.addr?' '+esc(x.addr):''}${m?'（'+esc(m)+'）':''}</option>`};
   const cu=cur&&!list.some(x=>x.id===cur)&&S.items.get(cur),tail=rest.filter(same).concat(rest.filter(x=>!same(x))).map(opt).join('');
