@@ -1823,9 +1823,10 @@ function matchBlock(o){
   const isP=o.kind==='p';
   if(!isActive(o))return '';
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
-  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?premBust(x.o,o):premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)).slice(0,5);
+  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?premBust(x.o,o):premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)),more=isP&&S.cmAll!==o.id?Math.max(0,list.length-5):0;
+  if(!isP||more)list.length=Math.min(list.length,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
-  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
+  return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${more?`<div class="acts mact" style="margin:6px 0 0"><button class="qb" data-act="cm-more" data-id="${esc(o.id)}">还有 ${more} 位，点开全部列出</button></div>`:''}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
 
 /* ---------- lists ---------- */
@@ -2925,7 +2926,7 @@ const SQ_CAT=[[/出租屋|收租楼|收租|公寓楼/,['出租屋'],'出租屋']
 function parseQ(raw){
   const plain=carWord(String(raw||'').trim().toLowerCase()),C=[];
   let t=' '+cnDigits(cnMoney(layTxt(plain))).replace(/[，,。、；;：:｜|（）()]+/g,' ')+' ';
-  const add=(lab,p,c)=>{C.push({lab,p,c});return ' '},cut=(re,fn)=>{t=t.replace(re,(...m)=>{const r=fn(m);return r==null?m[0]:r})};
+  const add=(lab,p,c,ask)=>{C.push({lab,p,c,ask});return ' '},cut=(re,fn)=>{t=t.replace(re,(...m)=>{const r=fn(m);return r==null?m[0]:r})};
   const N='(\\d+(?:\\.\\d+)?)',cmp=w=>/以[内下]|之内|^内|封顶/.test(w)?-1:/以上|起/.test(w)?1:0;
   /* size: "120方以上", "100-130方" */
   const M='(?:平方米|平方|平米|平|方|㎡)',inR=(v,lo,hi)=>v?(!lo||v>=lo)&&(!hi||v<=hi)?1:0:null;
@@ -2956,7 +2957,7 @@ function parseQ(raw){
   cut(/(^|[^无没不有])(?:送|带|有|要|包|连|含)?个?车位/g,m=>m[1]+add(CAR_TAG,p=>tagsOf(p).includes(CAR_TAG)?1:p.cat==='地皮'||CAR_OFF.test(String(p.note||''))||/(?:无|没有?)车位/.test(String(p.note||''))?0:null,c=>tagsOf(c).includes(CAR_TAG)?1:0));
   cut(/有?钥匙|密码锁/g,()=>add('有钥匙',p=>p.key==='有钥匙'||p.key==='密码钥匙'?1:0,()=>0));
   cut(/急售|急卖|急放/g,()=>add('急售',p=>p.mood==='急售'?1:0,()=>0));
-  cut(/毛坯|简装|精装|豪装|带装/g,m=>add(m[0],p=>NODECO.includes(p.cat)?0:!p.deco?null:(m[0]==='带装'?p.deco!=='毛坯':p.deco===m[0])?1:0,()=>0));
+  cut(/毛坯|简装|精装|豪装|带装/g,m=>add(m[0],p=>NODECO.includes(p.cat)?0:!p.deco?null:(m[0]==='带装'?p.deco!=='毛坯':p.deco===m[0])?1:p.deco==='带装'&&m[0]!=='毛坯'?'哪种装修':0,()=>0,/毛坯|带装/.test(m[0])?'装修':'哪种装修'));
   cut(/满五唯一|满五|满5|满二|满2/g,m=>{const five=/[五5]/.test(m[0]);return add(five?'满五唯一':'满二',p=>certTag(p,'满五唯一')?1:five?p.only5==='否'?0:isRent(p)?0:null:certTag(p,'满二')||p.over2==='是'?1:p.over2==='否'||isRent(p)?0:null,c=>tagsOf(c).includes(five?'满五唯一':'满二')?1:0)});
   /* what kind of place; the word also counts when it stands in the name ("某某别墅") */
   SQ_CAT.forEach(([re,cats,lab])=>cut(new RegExp(re.source,'g'),()=>add(lab,p=>catOn(cats,p)?p.cat==='厂房'&&!p.fac&&FAC_CATS.includes(lab)?null:1:nowOn(cats,p)||nameHay(p).includes(lab)||p.cat==='商品房'&&BIZ_CATS.includes(lab)&&String(p.note||'').includes(lab)?1:p.cat?0:null,c=>cCats(c).some(y=>cats.includes(y)||(CAT_SUB[y]||[]).some(z=>cats.includes(z))||(CAT_SUB[cats[0]]||[]).includes(y))?1:0)));
@@ -2966,13 +2967,25 @@ function parseQ(raw){
   return {plain,C,words,lab:words.concat(C.map(x=>x.lab).sort((a,b)=>rk(a)-rk(b)))};
 }
 const nameHay=o=>(String(o.name||'')+String(o.addr||'')).toLowerCase();
+/* "甲乙花园" for 甲乙新城花园: characters left out in the middle (user, 2026-12-30). Two pieces of two characters or more, both in the name and number and in that order; a figure is never cut, so 3座 is not found inside 13座. */
+function skipHit(w,hay){
+  w=String(w||'').replace(/\s+/g,'').toLowerCase();hay=String(hay||'').replace(/\s+/g,'').toLowerCase();
+  if(w.length<4||hay.length<=w.length)return false;
+  const at=(t,from)=>{let i=hay.indexOf(t,from);while(i>0&&/^\d/.test(t)&&/\d/.test(hay[i-1]))i=hay.indexOf(t,i+1);return i};
+  for(let k=w.length-2;k>=2;k--){
+    const a=w.slice(0,k),b=w.slice(k);if(/\d$/.test(a)&&/^\d/.test(b))continue;
+    const i=at(a,0);if(i<0||/\d$/.test(a)&&/\d/.test(hay[i+k]||''))continue;
+    if(at(b,i+k)>=0)return true;
+  }
+  return false;
+}
 /* 1 fits, 2 fits as far as is known (something is not on record), 0 does not. */
 function qHit(o,Q,miss){
   const h=haystack(o);if(h.includes(Q.plain))return 1;
-  if(!Q.C.length&&Q.words.length<2)return h.replace(/\s+/g,'').includes(Q.plain.replace(/\s+/g,''))?1:0;
+  if(!Q.C.length&&Q.words.length<2)return h.replace(/\s+/g,'').includes(Q.plain.replace(/\s+/g,''))||o.kind==='p'&&skipHit(Q.plain,nameHay(o))?1:0;
   const h2=h.replace(/\s+/g,'');let unk=0,yes=0;
-  for(const w of Q.words){if(!(h.includes(w)||h2.includes(w)||/^\d+(?:\.\d+)?$/.test(w)&&[o.price,o.area,o.land].some(v=>has(v)&&Number(v)===Number(w))))return 0;yes++}
-  for(const x of Q.C){const r=o.kind==='c'?x.c(o):x.p(o);if(r===0||r==null&&o.kind==='c')return 0;if(typeof r==='string'){unk++;yes++;if(miss)miss.add(r);continue}if(r==null){unk++;if(miss)miss.add(x.lab.replace(/^[有无]|左右$/,''))}else yes++}
+  for(const w of Q.words){if(!(h.includes(w)||h2.includes(w)||o.kind==='p'&&skipHit(w,nameHay(o))||/^\d+(?:\.\d+)?$/.test(w)&&[o.price,o.area,o.land].some(v=>has(v)&&Number(v)===Number(w))))return 0;yes++}
+  for(const x of Q.C){const r=o.kind==='c'?x.c(o):x.p(o);if(r===0||r==null&&o.kind==='c')return 0;if(typeof r==='string'){unk++;yes++;if(miss)miss.add(r);continue}if(r==null){unk++;if(miss)miss.add(x.ask||x.lab.replace(/^[有无]|左右$/,''))}else yes++}
   return !yes?0:unk?2:1;
 }
 const PCH=['有效','出售','出租','急售','已结束'];
@@ -5647,7 +5660,7 @@ function batchHTML(){
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="batch-run"${B.busy||B.ocr?' disabled':''}>${B.busy?'识别中…':B.ocr?'读截图中…':'开始识别'}</button></div>`;
   const n=B.items.filter(x=>x.on).length,rule=B.rule?`<p class="note" style="color:var(--warn)">${esc(B.rule)}</p>`:'';
   return `<div class="sh-head"><div><h3>识别到 ${B.items.length} 套</h3><p>认错的点一下那套，直接改</p></div></div>${bgTop(B)}${rule}
-  <div>${B.items.map((x,i)=>B.ed===i?bedHTML(x,false):bRow(x,i,o=>[o.deal,catTxt(o)||o.cat,specs(o),priceTxt(o),tagsOf(o).join(' '),o.owner,o.ownerPhone],[x.o._g&&B.items.filter(y=>y.o._g===x.o._g).length>1?'<span class="due">同一物业的另一种卖法，导入后自动关联</span>':'',x.dup?`<span class="due warn" style="white-space:normal">${x.dupWith?`可能和已有的「${esc(x.dupWith.name)}${x.dupWith.addr?' '+esc(x.dupWith.addr):''}」重复${has(x.dupWith.price)&&has(x.o.price)&&Number(x.dupWith.price)!==Number(x.o.price)?`（已有 ${esc(priceTxt(x.dupWith))}，这次 ${esc(priceTxt(x.o))}）`:''}，默认不导入`:'可能与已有房源重复，默认不导入'}</span>`:''])+(B.ed===i?'':bgRow(x,i))).join('')}</div>
+  <div>${B.items.map((x,i)=>B.ed===i?bedHTML(x,false):bRow(x,i,o=>[o.deal,catTxt(o)||o.cat,specs(o),priceTxt(o),tagsOf(o).join(' '),o.owner,o.ownerPhone],[x.o._g&&B.items.filter(y=>y.o._g===x.o._g).length>1?'<span class="due">同一物业的另一种卖法，导入后自动关联</span>':'',x.dup?`<span class="due warn" style="white-space:normal">${x.dupWith?`可能和已有的「${esc(x.dupWith.name)}${x.dupWith.addr?' '+esc(x.dupWith.addr):''}」重复${has(x.dupWith.price)&&has(x.o.price)&&Number(x.dupWith.price)!==Number(x.o.price)?`（已有 ${esc(priceTxt(x.dupWith))}，这次 ${esc(priceTxt(x.o))}）`:''}，默认不导入`:'可能与已有房源重复，默认不导入'}</span>`:(w=>w?`<span class="due warn" style="white-space:normal">${esc(nearTxt(w))}。是同一套的把左边的勾去掉</span>`:'')(dupNear(x.o))])+(B.ed===i?'':bgRow(x,i))).join('')}</div>
   <div class="foot"><button class="btn" data-act="batch-back">返回重贴</button><button class="btn pri" data-act="batch-import"${n?'':' disabled'}>导入 ${n} 套</button></div>`;
 }
 function batchClientHTML(B){
@@ -5676,6 +5689,17 @@ function dupListing(o){
     return ph.length>=7&&pp===ph&&p.cat===o.cat;
   })||null;
 }
+/* The same number under a name written another way (甲乙新城 / 甲乙新城花园): said, never decided (user, 2026-12-30). Not when the towns differ or the sizes are far apart. */
+const doorKey=t=>normTxt(t).replace(/(\d)[-－—](?=\d)/g,'$1座').replace(/号楼|[栋幢座]/g,'座').replace(/[房室]$/,'');
+function dupNear(o){
+  const k=doorKey(o.addr),n=normTxt(o.name),a=Number(o.area);if(!/\d/.test(k)||n.length<2)return null;
+  return props().find(p=>{
+    if(p.id===o.id||p.deal!==o.deal||(Array.isArray(p.links)?p.links:[]).includes(o.id)||doorKey(p.addr)!==k||town(p)&&town(o)&&town(p)!==town(o))return false;
+    const b=Number(p.area),m=normTxt(p.name);if(a&&b&&Math.max(a,b)>Math.min(a,b)*1.25||m.length<2)return false;
+    return m!==n&&(m.includes(n)||n.includes(m)||skipHit(n,m)||skipHit(m,n));
+  })||null;
+}
+const nearTxt=p=>'可能重复：已有「'+p.name+' '+p.addr+'」'+(pActive(p)?'':'（'+p.status+'）')+'，门牌一样，小区名写法不同';
 /* ---------- screenshots (WeChat notes, chats) read into text, then recognised like pasted text ---------- */
 const SHOT_PROMPT='下面是手机截图（微信笔记、聊天记录或备忘录），按选择顺序排列，内容是房源资料。请把图片里的正文文字原样抄录出来：保持原来的顺序和换行，不改写、不总结、不补充；相邻截图重叠的部分只保留一次；手机状态栏、标题栏、按钮、头像旁的时间等界面文字不要抄；看不清的字用□代替。只回复抄录的文字本身，不要任何说明。';
 async function shotBlobs(file){
@@ -8348,11 +8372,12 @@ const navTabs=()=>Object.keys(TITLES).filter(k=>k!=='dai'||ON('dai'));
 function searchHTML(){
   const Q=parseQ(S.q),miss=new Set(),live=p=>pActive(p)?0:1,ps=[],un=[];
   props().sort(byUpdated).forEach(p=>{const m=new Set(),r=qHit(p,Q,m);if(r===1)ps.push(p);else if(r===2&&pActive(p)){un.push(p);m.forEach(x=>miss.add(x))}});
-  ps.sort((a,b)=>live(a)-live(b));
-  const cs=clients().filter(c=>qHit(c,Q)===1).sort(byUpdated),raw=S.q.trim().toLowerCase().split(/\s+/),ds=ON('dai')?dais().filter(d=>{const h=daiHay(d);return raw.every(w=>h.includes(w))}).sort(byUpdated):[];
+  const near=p=>{const h=haystack(p).replace(/\s+/g,'');return Q.words.some(w=>!h.includes(w)&&skipHit(w,nameHay(p)))?1:0};
+  ps.sort((a,b)=>live(a)-live(b)||near(a)-near(b));
+  const cs=clients().filter(c=>qHit(c,Q)===1).sort(byUpdated),raw=S.q.trim().toLowerCase().split(/\s+/),ds=ON('dai')?dais().filter(d=>{const h=daiHay(d);return raw.every(w=>h.includes(w)||skipHit(w,d.addr))}).sort(byUpdated):[];
   const how=Q.C.length&&!(ps.length&&ps.every(p=>haystack(p).includes(Q.plain)))?`<p class="note qhow">按“${esc(Q.lab.join(' · '))}”找</p>`:'';
   if(!ps.length&&!cs.length&&!ds.length&&!un.length)return `<div class="empty"><div>${Q.C.length?'没有对得上“'+esc(Q.lab.join(' · '))+'”':'没有找到包含“'+esc(S.q.trim())+'”'}的房源或客户</div></div>`;
-  return how+(ps.length?`<h2>房源 · ${ps.length}</h2>${ps.map(o=>row(o,undefined,true)).join('')}`:'')+(un.length?`<h2>${ps.length?'还有':'有'} ${un.length} 套没登记${esc([...miss].slice(0,3).join('、'))}，问清楚再发</h2>${un.slice(0,20).map(o=>row(o,undefined,true)).join('')}`:'')+(cs.length?`<h2>客户 · ${cs.length}</h2>${cs.map(o=>row(o,undefined,true)).join('')}`:'')+(ds.length?`<h2>代办 · ${ds.length}</h2>${ds.map(d=>daiRow(d)).join('')}`:'');
+  return how+(ps.length?`<h2>房源 · ${ps.length}</h2>${ps.map(o=>row(o,undefined,true)).join('')}`:'')+(un.length?`<h2>${ps.length?'还有':'有'} ${un.length} 套没登记${esc([...miss].slice(0,3).join('、'))}，问清楚再发</h2>${un.slice(0,S.unAll?un.length:20).map(o=>row(o,undefined,true)).join('')}${un.length>20&&!S.unAll?`<div class="acts mact" style="padding:0 16px 10px"><button class="qb" data-act="un-more">展开其余 ${un.length-20} 套</button></div>`:''}`:'')+(cs.length?`<h2>客户 · ${cs.length}</h2>${cs.map(o=>row(o,undefined,true)).join('')}`:'')+(ds.length?`<h2>代办 · ${ds.length}</h2>${ds.map(d=>daiRow(d)).join('')}`:'');
 }
 function renderList(){S.mainTown=mainTown();
   /* While a condition box is being typed in, only the rows below it are redrawn, so the keyboard stays up. */
@@ -8929,6 +8954,8 @@ function saveForm(next){
   const dup=o.kind==='p'?props().find(x=>x.id!==o.id&&norm(x.name)===norm(o.name)&&norm(x.addr)===norm(o.addr)&&x.deal===o.deal):(o.phone?clients().find(x=>x.id!==o.id&&norm(x.phone)===norm(o.phone)):null);
   const sig=o.kind+norm(o.name)+norm(o.addr)+norm(o.phone);
   if(dup&&S.dup!==sig){S.dup=sig;toast(o.kind==='p'?'已有相同地址的房源，确认不是重复的话再点一次保存':'已有相同电话的客户，确认不是重复的话再点一次保存');return}
+  const pre=S.items.get(o.id),like=o.kind==='p'&&!dup&&!(pre&&norm(pre.name)===norm(o.name)&&norm(pre.addr)===norm(o.addr))?dupNear(o):null;
+  if(like&&S.dup!==sig){S.dup=sig;toast(nearTxt(like)+'。不是同一套的话，再点一次保存');return}
   const miss=[];
   if(o.kind==='p'){
     if(!o.cat)miss.push('还没选分类');
@@ -9252,6 +9279,8 @@ document.addEventListener('click',e=>{
     else if(a==='gen-copy'){const t=$('#'+el.dataset.v);(async()=>{try{await navigator.clipboard.writeText(t?t.textContent:'');toast('已复制')}catch(err){toast('复制失败，请长按文字手动复制')}})()}
     else if(a==='stale-more'){S.staleAll=true;render()}
     else if(a==='new-more'){S.newAll=true;render()}
+    else if(a==='un-more'){S.unAll=true;renderList()}
+    else if(a==='cm-more'){S.cmAll=id;renderSheet(true)}
     else if(a==='misscar'){S.missCar=!S.missCar;render()}
     else if(a==='phones-open'){S.sheet={type:'phones'};renderSheet(true)}
     else if(a==='phones-match')phonesMatch();
@@ -9630,7 +9659,7 @@ document.addEventListener('input',e=>{
   if(S.sheet&&S.sheet.type==='val')updateVal();
   if(S.sheet&&S.sheet.type==='route')updateRoute();
   if(e.target.id==='cw_q'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#cw_list [data-k]').forEach(b=>{b.hidden=!!q&&!b.dataset.k.includes(q)})}
-  if(e.target.id==='q'){const was=S.q.trim()!=='';S.q=e.target.value;if(was!==(S.q.trim()!==''))render();else renderList()}
+  if(e.target.id==='q'){const was=S.q.trim()!=='';S.q=e.target.value;S.unAll=false;if(was!==(S.q.trim()!==''))render();else renderList()}
   const fk={fpmin:'pmin',fpmax:'pmax',famin:'amin',famax:'amax'}[e.target.id];
   if(fk){S.flt[fk]=e.target.value.trim();$('#chips').innerHTML=chipsHTML();renderList();saveFlt()}
   if(e.target.id==='pp'&&S.sheet){if(S.promo&&S.promo.id===S.sheet.id)S.promo.extra=e.target.value;else S.promo={id:S.sheet.id,kind:'',extra:e.target.value,text:'',busy:false}}
