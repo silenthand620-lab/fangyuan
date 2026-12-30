@@ -1442,6 +1442,10 @@ const nuOf=t=>t.replace(UNIT_RE,m=>'<span class="nu">'+m+'</span>');
 const segs=t=>esc(t).split(' · ').map(x=>'<span class="sg">'+nuOf(x)+'</span>').join(' · ');
 /* The same for a list row: the dot belongs to the item after it, and the first dot of a line falls outside the box, so no line ends or starts with one. */
 const segl=t=>esc(t).split(' · ').map(x=>'<span class="sl"><i> · </i>'+nuOf(x)+'</span>').join('');
+/* The premium this buyer pays on top of the price, once it is on record. premBust: 1 when the two together are over his budget, with the 5% leeway the budget itself has;
+   on the client's side those listings come after everything he can pay for (user, 2026-12-30). */
+const premOf=(c,p)=>!isRent(p)&&eligible(c,p)==='pay'&&Number(p.premium)||0;
+function premBust(c,p){const m=premOf(c,p),v=Number(p.floorPrice)||Number(p.price),b=Number(c.bmax);return m&&v&&b&&v+m>b*1.05?1:0}
 /* Land nature as a buyer reads it: owner-paid premium on 划拨 is simply 国有出让. */
 const clientLand=p=>{if(!p.landType||isRent(p))return '';const own=p.landType==='国有划拨'&&(tagsOf(p).includes('包补地价')||/(包|已)补地价|业主(出|负责|承担)补地价/.test(String(p.note||'')));if(own)return '国有出让';return p.landType};
 const cTags=p=>tagsOf(p).filter(t=>t!=='包补地价'&&t!=='可补地价'&&!(t==='可入车'&&CAR_CATS.includes(p.cat)));
@@ -1753,8 +1757,7 @@ function fitOf(c,p){
   const good=[],bad=[],u=isRent(p)?'元/月':'万',price=Number(p.price),bmax=Number(c.bmax),floor=Number(p.floorPrice);
   const r2=n=>Math.round(n*100)/100;
   if(has(c.bmax)&&bmax){
-    /* The premium this buyer pays on top counts too, once it is on record. */
-    const prem=!isRent(p)&&eligible(c,p)==='pay'&&Number(p.premium)||0,over=v=>prem&&bmax>=v&&bmax<v+prem?bad.push('连补地价 '+r2(prem)+'万 共 '+r2(v+prem)+'万，超预算 '+r2(v+prem-bmax)+'万'):0;
+    const prem=premOf(c,p),over=v=>prem&&bmax<v+prem?bad.push('连补地价 '+r2(prem)+'万 共 '+r2(v+prem)+'万，超预算 '+r2(v+prem-bmax)+'万'):0;
     if(has(p.floorPrice)&&floor){
       if(over(floor));else if(bmax>=floor)good.push('预算够得着底价');else bad.push('预算比底价还差 '+r2(floor-bmax)+u);
     }else if(has(p.price)&&price){
@@ -1820,7 +1823,7 @@ function matchBlock(o){
   const isP=o.kind==='p';
   if(!isActive(o))return '';
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
-  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o)})).sort((a,b)=>rank(b)-rank(a)).slice(0,5);
+  const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?0:premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)).slice(0,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
   return `<div class="sec"><b>${isP?'匹配客户':'匹配房源'}</b>${all?`<div class="acts mact" style="margin:0 0 6px"><button class="qb pri" data-act="forc" data-id="${esc(o.id)}">挑几套发给客户（共 ${all} 套符合）</button></div>`:''}${list.length?list.map(x=>row(x.o,`<span class="due">${x.s}%</span>`,false,fitHTML(x.f))).join(''):'<p class="note">暂无匹配。分类、预算、区域填得越全越准；业主的成交要点和客户的付款方式填了，这里会提示能不能成。</p>'}${isP&&recentDrop(o)?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="drop-copy" data-id="${esc(o.id)}">复制降价通知</button></div>`:isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button></div>`:''}${!isP&&list.length?`<div class="acts mact"><button class="qb pri" data-act="appt-new" data-id="${esc(o.id)}">约看房</button><button class="qb" data-act="mimg" data-id="${esc(o.id)}">生成图片</button></div>${mimgPanel(o)}`:''}</div>`;
 }
@@ -3008,7 +3011,7 @@ function listItems(){
 function forCList(){
   const c=S.forC&&S.items.get(S.forC);if(!c||c.deleted||!cActive(c)){S.forC=null;return null}
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
-  return props().map(p=>({o:p,s:score(c,p)})).filter(x=>x.s>0&&(!S.cat||inCat(x.o,S.cat))).map(x=>({...x,f:fitOf(c,x.o),u:fcUnknown(c,x.o)})).sort((a,b)=>rank(b)-rank(a));
+  return props().map(p=>({o:p,s:score(c,p)})).filter(x=>x.s>0&&(!S.cat||inCat(x.o,S.cat))).map(x=>({...x,f:fitOf(c,x.o),u:fcUnknown(c,x.o),k:premBust(c,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a));
 }
 /* The client's conditions, changed right above the list. A change is saved to the client, so matching and later picks use it too. */
 const FC_BASE=['可入车','带电梯','送车位','带花园','临街','满二','满五唯一','可贷款'];
@@ -3036,9 +3039,10 @@ function fcRows(c,L){
   if(!L.length)return `<div class="empty"><div>按现在的条件，${esc(c.name)}暂时没有合适的房源。${S.fcOpen?'在上面':'点“改条件”'}放宽预算、面积或要求再看。</div></div>`;
   const r=x=>row(x.o,`<b class="price">${priceHTML(x.o)}</b><small>匹配 ${x.s}%</small>`,false,fitHTML(x.f),true);
   const cond=c.rooms||uOn(c)||has(c.amin)||has(c.amax)||has(c.lmin)||has(c.lmax)||c.school||tagsOf(c).length;
-  if(!cond)return `<h2>符合需求 ${L.length} 套</h2>`+L.map(r).join('');
-  const a=L.filter(x=>!x.u.length),b=L.filter(x=>x.u.length);
-  return (a.length?`<h2>条件全部对上 ${a.length} 套</h2>`+a.map(r).join(''):'<h2>条件全部对上的暂时没有</h2>')+(b.length?`<h2>${b.length} 套有条件没登记，问清楚再发</h2>`+b.map(r).join(''):'');
+  const k=L.filter(x=>x.k),n=L.filter(x=>!x.k),tail=k.length?`<h2>连补地价超预算 ${k.length} 套</h2>`+k.map(r).join(''):'';
+  if(!cond)return (n.length?`<h2>符合需求 ${n.length} 套</h2>`+n.map(r).join(''):'')+tail;
+  const a=n.filter(x=>!x.u.length),b=n.filter(x=>x.u.length);
+  return (a.length?`<h2>条件全部对上 ${a.length} 套</h2>`+a.map(r).join(''):'<h2>条件全部对上的暂时没有</h2>')+(b.length?`<h2>${b.length} 套有条件没登记，问清楚再发</h2>`+b.map(r).join(''):'')+tail;
 }
 /* Picks that no longer fit after a change are dropped, so the copied list never carries a listing the client ruled out. */
 function fcPrune(){
@@ -4592,7 +4596,7 @@ async function drawMatchImg(c,arr){
   return cv.toDataURL('image/jpeg',.9);
 }
 async function runMatchImg(id){
-  const c=S.items.get(id),arr=c?matchedProps(c):[];if(!arr.length){toast('还没有匹配的房源');return}
+  const c=S.items.get(id),all=c?matchedProps(c):[],can=all.filter(p=>!premBust(c,p)),arr=can.length?can:all;if(!arr.length){toast('还没有匹配的房源');return}
   S.mimg={id,url:'',busy:true};renderSheet(true);
   try{S.mimg.url=await drawMatchImg(c,arr)}catch(e){toast('图片生成失败，请重试')}
   S.mimg.busy=false;if(S.sheet&&S.sheet.id===id)renderSheet(true);
@@ -5894,7 +5898,7 @@ function copyOut(text,msg){
     catch(e){S.sheet={type:'text',text};renderSheet(true)}
   })();
 }
-const allMatched=c=>props().map(p=>({o:p,s:score(c,p)})).filter(x=>x.s>0).map(x=>({...x,f:fitOf(c,x.o)})).map(x=>({...x,r:x.s+4*x.f.good.length-6*x.f.bad.length})).sort((a,b)=>b.r-a.r).map(x=>x.o);
+const allMatched=c=>props().map(p=>({o:p,s:score(c,p)})).filter(x=>x.s>0).map(x=>({...x,f:fitOf(c,x.o)})).map(x=>({...x,k:premBust(c,x.o),r:x.s+4*x.f.good.length-6*x.f.bad.length})).sort((a,b)=>a.k-b.k||b.r-a.r).map(x=>x.o);
 const matchedProps=c=>allMatched(c).slice(0,5);
 const recentDrop=p=>!!(p.lastPrice&&p.lastPrice.to<p.lastPrice.from&&Date.now()-p.lastPrice.ts<14*864e5);
 function dropText(p){
@@ -6202,13 +6206,13 @@ const ROLES=[['f','衬托盘','先看，给客户一个参照'],['c','比较盘'
 const sortOf=p=>asRentBld(p)?'出租屋':HOUSE.includes(p.cat)||['商品房','公寓','地皮'].includes(p.cat)?'住':p.cat||'住';
 function planPool(c){
   const rank=p=>{const sc=score(c,p),f=fitOf(c,p);return (sc>0?sc:-40)+4*f.good.length-6*f.bad.length};
-  return props().filter(p=>pActive(p)&&(c.deal==='买房')===(p.deal==='出售')&&catOk(c,p)&&eligible(c,p)!=='no'&&!isDropped(c,p)).map(p=>({p,r:rank(p),m:score(c,p)>0})).sort((a,b)=>b.r-a.r);
+  return props().filter(p=>pActive(p)&&(c.deal==='买房')===(p.deal==='出售')&&catOk(c,p)&&eligible(c,p)!=='no'&&!isDropped(c,p)).map(p=>({p,r:rank(p),m:score(c,p)>0,k:premBust(c,p)})).sort((a,b)=>a.k-b.k||b.r-a.r);
 }
 function planOf(c){
   const pool=planPool(c),auto={t:'',b:'',c:'',f:''},used=new Set();
   const take=x=>{if(x){used.add(x.p.id);return x.p.id}return ''};
   /* Every house on the route must be one this client could actually buy and that meets the hard asks (car access, land type, qualification); it may only be weaker on price, size or age. */
-  const hard=x=>(uFit(c,x.p)||{}).st!=='no'&&['free','ok','pay'].includes(eligible(c,x.p))&&tagsOf(c).every(t=>tagsOf(x.p).includes(t))&&(!multiOf(c.landReq).length||!x.p.landType||multiOf(c.landReq).includes(effLand(x.p)));
+  const hard=x=>!x.k&&(uFit(c,x.p)||{}).st!=='no'&&['free','ok','pay'].includes(eligible(c,x.p))&&tagsOf(c).every(t=>tagsOf(x.p).includes(t))&&(!multiOf(c.landReq).length||!x.p.landType||multiOf(c.landReq).includes(effLand(x.p)));
   const tgt=pool.find(x=>x.m);
   auto.t=take(tgt);
   /* A foil is a house of the same sort, in the area he asked for, at a price in the same league: nobody looking at 200万 is taken to one of 2600万 (or to a plant because the kind he wants was left blank). Picking one by hand stays free. */
@@ -9122,7 +9126,7 @@ document.addEventListener('click',e=>{
       const isC=S.batch.kind==='c';
       S.batch=null;S.sheet=null;S.tab=isC?'clients':'props';render();toast('已导入 '+list.length+(isC?' 位客户':' 套房源')+(bg&&list.length?'，Claude 认好会补上缺的':''));
     }
-    else if(a==='forc'){const c=S.items.get(id);if(!c)return;S.forC=id;S.fcOpen=false;S.sheet=null;S.tab='props';S.cat='';S.q='';const qi=$('#q');if(qi)qi.value='';S.sel=new Set(matchedProps(c).map(p=>p.id));renderSheet();render();window.scrollTo(0,0);toast(S.sel.size?'已勾好最合适的 '+S.sel.size+' 套，可以增减，再点“复制清单”':'点选要发给'+c.name+'的房源，再点“复制清单”')}
+    else if(a==='forc'){const c=S.items.get(id);if(!c)return;S.forC=id;S.fcOpen=false;S.sheet=null;S.tab='props';S.cat='';S.q='';const qi=$('#q');if(qi)qi.value='';S.sel=new Set(matchedProps(c).filter(p=>!premBust(c,p)).map(p=>p.id));renderSheet();render();window.scrollTo(0,0);toast(S.sel.size?'已勾好最合适的 '+S.sel.size+' 套，可以增减，再点“复制清单”':'点选要发给'+c.name+'的房源，再点“复制清单”')}
     else if(a==='forc-off'){S.forC=null;S.fcOpen=false;render()}
     else if(a==='fc-open'){S.fcOpen=!S.fcOpen;renderList()}
     else if(a==='fc-room'){const c=S.forC&&S.items.get(S.forC);if(c){put({...c,rooms:el.dataset.v?Number(el.dataset.v):''});fcPrune();render()}}
