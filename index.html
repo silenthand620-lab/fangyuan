@@ -1446,7 +1446,7 @@ function unitPrice(p){
 /* Price per ㎡ as a number, on the same base unitPrice shows: plot for houses and land, floor area for the rest. */
 const uNum=(p,add)=>{const b=Number(byLand(p)?p.land:p.area),v=Number(p.price)+(Number(p.price)>0&&add||0);return b>0&&v>0?(isRent(p)?v/b:v*1e4/b):0};
 const uOn=c=>Number(c.umax)>0||Number(c.uno)>0||multiOf(c.uland).length>0;
-/* A client's cap per ㎡, which may differ by car access ("不能进车 8000 以内，或可入车、国有出让 12000 以内").
+/* A client's cap per ㎡, which may differ by car access (one cap for a place cars cannot reach, another for one they can).
    st: ok / no / car (depends on car access, not recorded) / area (no price or size to work it out); null when the client set none. The 5% leeway is the one the total budget has. */
 function uFit(c,p){
   if(!uOn(c))return null;
@@ -1714,7 +1714,7 @@ function keenTs(c,p){
   (p.logs||[]).forEach(l=>{if(l.ts>t&&String(l.t).includes(cn)&&keenSaid(l.t)&&clients().filter(x=>x.name===c.name).length<2)up(l.ts)});
   offersOf(c).forEach(x=>{if(x.pid===p.id&&x.who==='c')up(x.ts)});
   const v=viewsOf(c).filter(x=>x.pid===p.id).sort((a,b)=>b.ts-a.ts)[0];
-  if(v&&KEEN.includes(v.verdict))up(v.ts);else if(v&&v.verdict==='一般'&&v.ts>=t)t=0;
+  if(v&&KEEN.includes(v.verdict))up(v.ts);else if(v&&/^(?:一般|不合适)$/.test(v.verdict||'')&&v.ts>=t)t=0;
   return t;
 }
 const isKeen=(c,p)=>cActive(c)&&pActive(p)&&(c.deal==='买房')===(p.deal==='出售')&&keenTs(c,p)>0&&!isDropped(c,p);
@@ -1878,14 +1878,14 @@ function fitOf(c,p){
   }
   return {good,bad};
 }
-function fitHTML(f){return f.good.length||f.bad.length?`<div class="fit">${f.good.map(t=>`<span class="g">✓ ${esc(t)}</span>`).join('')}${f.bad.map(t=>`<span class="b">! ${esc(t)}</span>`).join('')}</div>`:''}
+function fitHTML(f,more){return f.good.length||f.bad.length||more?`<div class="fit">${f.good.map(t=>`<span class="g">✓ ${esc(t)}</span>`).join('')}${f.bad.map(t=>`<span class="b">! ${esc(t)}</span>`).join('')}${more||''}</div>`:''}
 function matchBlock(o){
   const isP=o.kind==='p';
   if(!isActive(o))return '';
   const rank=x=>x.s+4*x.f.good.length-6*x.f.bad.length;
   const keen=(isP?clients().filter(c=>isKeen(c,o)):props().filter(p=>isKeen(o,p))).map(x=>{const c=isP?x:o,p=isP?o:x,f=fitOf(c,p);return {o:x,s:score(c,p),t:keenTs(c,p),f:{good:f.good,bad:f.bad.concat(offNeed(c,p))}}}).sort((a,b)=>b.t-a.t),kn=x=>keen.some(k=>k.o.id===x.id);
   const kSel=`<select class="ksel" data-change="keen" data-id="${esc(o.id)}" aria-label="记一${isP?'位有意向的客户':'套有意向的房源'}">${keenOpts(o,kn)}</select>`;
-  const kSec=keen.length?`<div class="sec"><b>有意向的 ${keen.length} ${isP?'位':'套'}</b><p class="note">${isP?'说过有意向、看房满意或出过价的客户':'他说过有意向、看房满意或出过价的房源'}，条件不全合也排在这里。</p>${keen.map(x=>row(x.o,`<span class="due">${x.s>0?x.s+'%':''}</span>`,false,`<div class="fit">${x.f.good.map(t=>`<span class="g">✓ ${esc(t)}</span>`).join('')}${x.f.bad.map(t=>`<span class="b">! ${esc(t)}</span>`).join('')}<button class="fx" data-act="keen-off" data-id="${esc(o.id)}" data-v="${esc(x.o.id)}">取消有意向</button></div>`)).join('')}${kSel.indexOf('</option><option')<0?'':kSel}</div>`:'';
+  const kSec=keen.length?`<div class="sec"><b>有意向的 ${keen.length} ${isP?'位':'套'}</b><p class="note">${isP?'说过有意向、看房满意或出过价的客户':'他说过有意向、看房满意或出过价的房源'}，条件不全合也排在这里。</p>${keen.map(x=>row(x.o,`<span class="due">${x.s>0?x.s+'%':''}</span>`,false,fitHTML(x.f,`<button class="fx" data-act="keen-off" data-id="${esc(o.id)}" data-v="${esc(x.o.id)}">取消有意向</button>`))).join('')}${kSel.indexOf('</option><option')<0?'':kSel}</div>`:'';
   const list=(isP?clients().map(c=>({o:c,s:score(c,o)})):props().map(p=>({o:p,s:score(o,p)}))).filter(x=>x.s>0&&!kn(x.o)).map(x=>({...x,f:isP?fitOf(x.o,o):fitOf(o,x.o),k:isP?premBust(x.o,o):premBust(o,x.o)})).sort((a,b)=>a.k-b.k||rank(b)-rank(a)),more=isP&&S.cmAll!==o.id?Math.max(0,list.length-5):0;
   if(!isP||more)list.length=Math.min(list.length,5);
   const all=isP?0:props().filter(p=>score(o,p)>0).length;
@@ -2088,12 +2088,13 @@ function liveDeals(){
     pids.forEach(pid=>{
       const keen=kn.get(pid)||0,p=S.items.get(pid);if(!p||p.deleted||!pActive(p)||isDropped(c,p))return;
       const vs=viewsOf(c).filter(v=>v.pid===pid),sum=pairSum(c,p),u=isRent(p)?'元/月':'万';
-      if(!sum&&vs.length&&vs[0].verdict==='不合适')return;
+      const back=!!keen&&vs.length&&vs[0].verdict==='不合适'&&keenTs(c,p)>vs[0].ts;
+      if(!sum&&vs.length&&vs[0].verdict==='不合适'&&!back)return;
       let state=sum?sum.text:'',hint=sum?sum.hint:'';
       if(!sum){
         const lg=(c.logs||[]).find(l=>logOn(l.t,p)&&offersIn(l.t,isRent(p),p.price,{c:c.name,o:p.owner}).length),all=lg?offersIn(lg.t,isRent(p),p.price,{c:c.name,o:p.owner}):[],po=all.find(x=>x.who==='c')||all[0],oo=all.find(x=>x.who==='o'&&x!==po);
         if(po){state='跟进里记过：'+(po.who==='c'?'客户出 ':'业主回 ')+po.amt+u+(oo?' · 业主回 '+oo.amt+u:po.who==='c'&&has(p.price)&&Number(p.price)>po.amt?' · 离挂牌价差 '+r2(Number(p.price)-po.amt)+u:'')}
-        else state=vs.length?'看过房'+(vs[0].verdict?' · '+vs[0].verdict:''):keen?'有意向，还没带看':'咨询过，还没带看';
+        else state=back?'看过房，后来又有意向':vs.length?'看过房'+(vs[0].verdict?' · '+vs[0].verdict:''):keen?'有意向，还没带看':'咨询过，还没带看';
       }
       const to=keen&&!sum&&!/^跟进里记过/.test(state)?askTo(c,p):0;if(to)state+=' · 要谈到 '+to+u+' 以内';
       const bid=sum?sum.lastC!=null:/^跟进里记过：客户出/.test(state);
@@ -4698,15 +4699,15 @@ async function drawMatchImg(c,arr){
 }
 async function runMatchImg(id){
   const c=S.items.get(id),all=c?matchedProps(c):[],can=all.filter(p=>!premBust(c,p)),arr=can.length?can:all;if(!arr.length){toast('还没有匹配的房源');return}
-  S.mimg={id,url:'',busy:true};renderSheet(true);
-  try{S.mimg.url=await drawMatchImg(c,arr)}catch(e){toast('图片生成失败，请重试')}
-  S.mimg.busy=false;if(S.sheet&&S.sheet.id===id)renderSheet(true);
+  const M=S.mimg={id,url:'',busy:true};renderSheet(true);
+  try{M.url=await drawMatchImg(c,arr)}catch(e){toast('图片生成失败，请重试')}
+  M.busy=false;if(S.sheet&&S.sheet.id===id)renderSheet(true);
 }
 async function runPoster(){
   const o=S.sheet&&S.items.get(S.sheet.id);if(!o||o.kind!=='p')return;
-  S.poster={id:o.id,url:'',busy:true};renderSheet(true);
-  try{S.poster.url=await drawPoster(o)}catch(e){toast('海报生成失败，请重试')}
-  S.poster.busy=false;if(S.sheet&&S.sheet.id===o.id)renderSheet(true);
+  const M=S.poster={id:o.id,url:'',busy:true};renderSheet(true);
+  try{M.url=await drawPoster(o)}catch(e){toast('海报生成失败，请重试')}
+  M.busy=false;if(S.sheet&&S.sheet.id===o.id)renderSheet(true);
 }
 /* ---------- notes not tied to one listing: know-how people save, and side-by-side comparisons ---------- */
 function tipTopics(){
@@ -5141,7 +5142,7 @@ const BATCH_PROMPT=`下面是一位房产销售手上多套房源的原始资料
 "floorPrice": 业主底价，只填数字，单位同 price
 "reason": 出售或出租的原因
 "loan": 从 无贷款无抵押、有按揭未还清、有抵押 中选，没提到填 ""
-"src": 房产来源，从 购买、自建、继承、直系亲属赠与、其他赠与、部分继承部分赠与、离婚析产、家庭析产 中选（配偶、父母、子女、祖父母、外祖父母、孙子女、外孙子女、兄弟姐妹之间的赠与选 直系亲属赠与；一部分继承、一部分赠与得来的选 部分继承部分赠与），没提到填 ""
+"src": 房产来源，从 购买、自建、继承、直系亲属赠与、其他赠与、部分继承部分赠与、离婚析产、家庭析产 中选（配偶、父母、子女、祖父母、外祖父母、孙子女、外孙子女、兄弟姐妹之间的赠与选 直系亲属赠与；没说是谁给的选 其他赠与；一部分继承、一部分赠与得来的选 部分继承部分赠与；还没办、打算办的不算），没提到填 ""
 "loanAmt": 供楼余额，数字，万元
 "hukou": 从 无户口、有户口，可迁出、有户口，迁出待定 中选，没提到填 ""
 "tax": 从 各付各税、实收（买家包税）、可商量 中选，没提到填 ""
@@ -5381,6 +5382,30 @@ const CL_TAGS=()=>TAG_WORDS.map(x=>x[0]==='包补地价'?[x[0],new RegExp(OWN_SA
 /* "售价110万，连补地价150万": the buyer's total, so the premium is what lies between. */
 const PREM_ALL=new RegExp('(?:^|[^不未没])(?:连埋?|加埋?|加上)'+PREMW+'(?:一?共|总共|总价|合共|合计|就?是|要|大?约|大概|[:：\\s])*(\\d+(?:\\.\\d+)?)\\s*万');
 const TAG_WORDS=[['满二',/满(?:二|2年|两年)(?!十)/],['满五唯一',/满五唯一|满5唯一|满五年唯一/],['可入车',/可以?入车|能入车|入得车|(?:^|[\s，,、。；;\/|])入车(?=$|[\s，,、。；;\/|])|车可以开到|车能开到|车直接开到|能停车/],['带花园',GARDEN],['带露台',/露台/],['近学校',/近学校|学校旁|学位/],['近市场',/近市场|市场旁/],['临街',/临街|临路|路边铺|门口大路/],['独门独院',/独门独院|独院/],['带租约',/带租约|租约/],['可贷款',/可贷款|可按揭|能按揭/],['包补地价',OWN_PREM],['可补地价',/可补地价/],['可报建',/可报建/],['独立水电表',/独立水电|独立电表|水电独立/],['消防验收',/消防验收|有消防/],['电动车充电',/充电桩|电动车充电/],['可签长约',/长约/]];
+/* How the owner came by the place, when it is said in so many words (user, 2027-01-01). Still to be done (办继承、想赠与给儿子), asked, denied, or about somebody else's: not that. 赠送 is what comes with the flat, 自建房 a kind of house. */
+const SRC_KIN=/(^|[^表堂])(?:父母|父亲|母亲|爸爸?|妈妈?|爷爷|奶奶|外公|外婆|阿公|阿婆|祖父|祖母|祖父母|外祖|儿子|女儿|子女|孙子|孙女|哥哥?|弟弟?|姐姐?|妹妹?|兄弟|姐妹|姊妹|兄妹|老公|老婆|丈夫|妻子|配偶|夫妻|直系)[^，,。]{0,8}赠[与予]/;
+const SRC_NOT=/吗|呢$|是不是|是否|有没有|不是|不算|并非|问|如果|要是|打算|准备|想|将来|以后|可以|能不能|需要|代办|未办|没办|还没|正在|去办|要办|再办|先办|办理|办继|办赠|做继|做赠|走继|走赠|(?:跟|按|照|当|像|同|比)(?:继承|赠[与予]|自建)|纠纷|争议|打官司/;
+function srcIn(text){
+  const H=new Set();let part=false,kin=false,seq='';
+  /* "附近有学校 继承的" is still about this one; after 隔壁 or 客户 the rest of the clause is not. */
+  clauses(String(text||'').replace(/[^\s，,。；;！!]*[?？]/g,'')).flatMap(x=>{const w=x.split(/[\s、|｜]+/),i=w.findIndex(y=>CLIENT_RE.test(y)||ELSE_RE.test(y)&&!/附近|周边|周围|旁边/.test(y));return i<0?w:w.slice(0,i)}).forEach(x=>{
+    if(!x||SRC_NOT.test(x)||ELSE_RE.test(x))return;
+    const tail='(?!人|权|公证|手续|登记|业务|税|流程|材料|证明|协议|合同|的(?:证|材料|手续|资料|公证|程序|税)|过户(?!的|得|所|过?来))',
+      inh=new RegExp('继承'+tail).test(x),gift=new RegExp('赠[与予](?:给(?:他|她|我|业主|屋主|房东|本人))?(?!给)'+tail).test(x),was=H.size;
+    if(inh)H.add('继承');
+    if(gift){H.add('赠与');if(SRC_KIN.test(x))kin=true}
+    if(inh&&gift&&/继承(?:后|了|之后|过来|再)[^]{0,6}赠/.test(x))seq='赠与';else if(inh&&gift&&/赠[与予](?:后|了|之后|过来|再)[^]{0,6}继承/.test(x))seq='继承';
+    if(/离婚(?:析产|财产分割)|离婚(?:后|时|之后)?(?:财产)?(?:分割?|判)(?:得|给|到|来|的|所得)/.test(x))H.add('离婚析产');
+    else if(/(?:家庭|分家|兄弟|家里)析产|分家(?:后|时)?(?:所得|得来|分?得|分到|分的)|析产(?:所得|得来|取得)/.test(x))H.add('家庭析产');
+    if(/自建(?=的(?!阁|车|露|天|围|棚|厨|院|夹|电|阳|铁|厕|仓)|所得|取得|得来|$|[）)])|^(?:业主|屋主|房子|这套|自己|亲自|亲手|当年)+(?:起|建|盖)(?:造)?的(?!阁|车|露|天|围|棚|厨|院|夹|电|阳|铁|厕|仓)/.test(x))H.add('自建');
+    if(/购买(?:所得|取得|得来)|^(?:业主|屋主|房子|这套|自己|当年|当初|(?:19|20)\d\d年?)*(?:自己|全款|按揭|贷款|一手|二手)*(?:买|购)(?:入|下|来|回来)?的(?:房子?)?$/.test(x))H.add('购买');
+    if(/半|部分|份/.test(x)&&(H.size>was||inh||gift))part=true;
+  });
+  if(H.has('继承')&&H.has('赠与')&&H.size===2&&!seq)return '部分继承部分赠与';
+  if(seq&&H.size===2){H.clear();H.add(seq)}
+  if(H.size!==1||part)return '';
+  const v=[...H][0];return v==='赠与'?(kin?'直系亲属赠与':'其他赠与'):v;
+}
 function tagsIn(t){const s=String(t);const r=TAG_WORDS.filter(x=>/^满/.test(x[0])?fullSaid(s,x[1]):saysYes(s,x[1])).map(x=>x[0]);if(carGive(s))r.push(CAR_TAG);return r}
 /* The place at the start of a block: everything before the first spec, price or category word. */
 /* "顺德区勒流", "大良街道": the district and town alone, which 区域 already says. */
@@ -5501,6 +5526,7 @@ function localListing(text,opt){
   /* A piece of 宅基地 with no house on it. */
   if(!cat&&!opt.upd&&/宅基地/.test(t)&&!/\d\s*(?:房|室|层|厅)|建筑|装修|精装|毛坯/.test(t))cat='地皮';
   if(cat&&(!opt.upd||/独栋|联排|别墅|单家|商品房|出租屋|厂房|商铺|地皮/.test(t)))r.cat=cat;
+  if(deal!=='出租'&&opt.deal!=='出租'){const v=srcIn(raw);if(v)r.src=v}
   if(tw&&deal!=='出租'){const bc=opt.upd?opt.cat:cat;if(TWIN[bc]&&(tw[0]||tw[1]===TWIN[bc]))r.cat2=TWIN[bc]}
   if(cat==='厂房'){const x=facIn(t);if(x)r.fac=x}
   const land=t.match(new RegExp('(?:占地|宅基地|土地|地皮|地块)(?:面积)?(?:\\s|约|有|共|其实|实际上?|应该|改成|改为|更正为?|是|为|[:：]){0,6}(\\d+(?:\\.\\d+)?)(?![\\d.]|\\s*(?:年|月|万|[wW]|元|号|座|栋|层|楼|米|%))\\s*('+UNIT_AREA+'|亩)?'));
@@ -7071,7 +7097,7 @@ function renderSheet(force){
     html=`<div class="sh-head"><div><h3>已选 ${n} 套</h3><p>对选中的房源一起操作</p></div></div>
     <div class="sec"><b>改状态</b><div class="acts">${P_STATUS.map(x=>`<button class="btn" data-act="sel-status" data-v="${x}">设为${x}</button>`).join('')}</div></div>
     ${ON('star')?`<div class="sec"><b>主推</b><div class="acts"><button class="btn" data-act="sel-star" data-v="1">设为主推</button><button class="btn" data-act="sel-star" data-v="">取消主推</button></div></div>`:''}
-    ${true?`<div class="sec"><b>推广</b><div><button class="btn" data-act="sel-compare"${n<2||n>6?' disabled':''}>${n>=4?'写盘点文案':'写对比文案'}${n<2||n>6?'（请选 2 到 6 套）':''}</button></div></div>`:''}
+    <div class="sec"><b>推广</b><div><button class="btn" data-act="sel-compare"${n<2||n>6?' disabled':''}>${n>=4?'写盘点文案':'写对比文案'}${n<2||n>6?'（请选 2 到 6 套）':''}</button></div></div>
     <div class="sec"><b>删除</b><div><button class="btn danger" data-act="sel-trash">${S.confirmDel==='sel'?'再点一次，移到回收站':'移到回收站'}</button></div></div>
     <div class="foot"><button class="btn" data-act="close">返回</button></div>`;
   }else if(S.sheet.type==='quick'){
@@ -8726,6 +8752,8 @@ async function syncPaste(){
   let t='';try{t=await navigator.clipboard.readText()}catch(e){}
   if(!syncTry(t)){S.sheet={type:'paste-sync'};renderSheet(true)}
 }
+/* 有意向 and 不考虑, listing by listing: whichever side marked it later. */
+const MARKS=['keen','drop'],mergeMarks=(a,b)=>{const r={...(a||{})};Object.entries(b||{}).forEach(([k,v])=>{if(Math.abs(Number(v)||0)>Math.abs(Number(r[k])||0))r[k]=v});return r};
 /* Two copies of one client: the newer wins field by field, and nothing recorded on either side is lost (follow-ups, viewings, offers, inquiries, booked viewings; a viewing ticked off on either side stays ticked off). */
 function mergeClient(cur,o){
   const m={...cur,...o},by=(a,b,key)=>{const seen=new Map();[...(a||[]),...(b||[])].forEach(x=>{if(!x)return;const k=key(x);if(!seen.has(k))seen.set(k,x)});return [...seen.values()]};
@@ -8738,6 +8766,7 @@ function mergeClient(cur,o){
   /* One open booking per listing: an older one was replaced by the later. */
   m.appts=m.appts.filter(x=>x.done||!m.appts.some(y=>y!==x&&y.pid===x.pid&&(y.ts||0)>(x.ts||0)));
   ['logs','views','offers','inq','appts'].forEach(k=>{if(!m[k].length&&!(k in o)&&!(k in cur))delete m[k]});
+  MARKS.forEach(k=>{if(cur[k]||o[k])m[k]=mergeMarks(cur[k],o[k])});
   return m;
 }
 /* Two copies of one listing: the newer wins field by field, and follow-ups, valuations and linked plans from both are kept.
@@ -8841,6 +8870,7 @@ function keepPropLogs(cur,o){
 function keepClientRecords(cur,o){
   const mm=mergeClient(o,cur),m={...cur},sig=a=>(a||[]).map(x=>JSON.stringify(x)).sort().join('\n');let ch=false;
   ['logs','views','offers','inq','appts'].forEach(k=>{if(k in mm&&sig(mm[k])!==sig(cur[k])){m[k]=mm[k];ch=true}});
+  MARKS.forEach(k=>{const a=cur[k]||{},b=mm[k]||{};if(Object.keys(b).some(i=>b[i]!==a[i])){m[k]=b;ch=true}});
   return ch?m:null;
 }
 /* This side's copy stays, with what only the other side has: follow-ups, and (your own two versions) steps ticked there. */
@@ -9054,7 +9084,7 @@ const readUpd=(t,p)=>{const r=localListing(t,{upd:true,deal:p.deal,bld:asRentBld
 function diffChanges(o,r,keys){
   const defs=o.kind==='p'?PF:CF,changes=[],rent=isRent(r&&/^(?:出售|出租|买房|租房)$/.test(r.deal||'')?{...o,deal:r.deal}:o);
   if(r&&typeof r==='object'&&!Array.isArray(r))keys.forEach(k=>{
-    if(!(k in r)||r[k]==null||k==='fac'&&o.cat!=='厂房'||k==='cat2'&&(isRent(o)||String(r[k]).trim()!==TWIN[o.cat]))return;
+    if(!(k in r)||r[k]==null||k==='fac'&&o.cat!=='厂房'||k==='cat2'&&(isRent(o)||String(r[k]).trim()!==TWIN[o.cat])/* 继承 or 赠与 said again of a place that is part of each, or 赠与 without saying from whom: what is on record says more. */||k==='src'&&(o.src==='部分继承部分赠与'&&/^继承$|赠与$/.test(String(r[k]).trim())&&String(r[k]).trim()!==o.src||o.src==='直系亲属赠与'&&String(r[k]).trim()==='其他赠与'))return;
     const f=defs.find(d=>d.k===k);let v=String(r[k]).trim();
     if(f.t==='num'||f.n){const m=v.replace(/,/g,'').match(/\d+(\.\d+)?/);if(!m||!Number(m[0])&&!f.z)return;v=Number(m[0]);if(f.t==='sel'&&!f.o.map(String).includes(String(v)))return}
     else if(f.t==='sel'&&!(f.dyn&&k==='cVillage'?(S.cfg.vs||[]).includes(v):f.o.includes(v)))return;
