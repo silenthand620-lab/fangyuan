@@ -8539,7 +8539,7 @@ async function exportAll(){
   toast('正在准备备份…');
   const items=all().filter(o=>o.kind==='p'||o.kind==='c'||o.kind==='d');
   items.push(...await photosFor(props()));
-  download('房源手账备份_'+stamp()+'.json',JSON.stringify({version:4,exported:new Date().toISOString(),cfg:{...S.cfg,me:myCard()},items},null,1),()=>{try{localStorage.setItem('fy_backup',String(Date.now()))}catch(e){}render()});
+  download('房源手账备份_'+(S.mode==='cloud'?'Claude版_':'本地版_')+stamp()+'.json',JSON.stringify({version:4,exported:new Date().toISOString(),cfg:{...S.cfg,me:myCard()},items},null,1),()=>{try{localStorage.setItem('fy_backup',String(Date.now()))}catch(e){}render()});
 }
 /* Listings passed between colleagues: only listings and their photos, no clients, 代办 or settings. On import the copy changed
    last wins, field by field over what this phone has, so a copy without the owner's details never wipes them here; a listing
