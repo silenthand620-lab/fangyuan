@@ -8,6 +8,7 @@ self.addEventListener('fetch',e=>{
   if(r.method!=='GET')return;
   const url=new URL(r.url);
   if(url.origin!==self.location.origin)return;
+  if(url.pathname.endsWith('/codes.json'))return; /* the list of 开通码 is always asked of the network, never kept */
   const key=r.mode==='navigate'?'./index.html':r;
   e.respondWith(caches.open(CACHE).then(async c=>{
     const hit=await c.match(key);
