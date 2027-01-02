@@ -551,6 +551,7 @@ small{font-size:var(--f5)}
 .gv{font-weight:600;color:var(--good)} .tx.h{color:var(--price)} .tx.s{color:var(--accent)} .tx.n{color:var(--good)}
 .row .t.tn{-webkit-line-clamp:3}
 .t.tn small{display:inline-block;max-width:100%;margin-left:0}
+.dn{display:inline-block;max-width:100%;text-indent:0}
 .ky{width:1.35em;height:1.35em;margin:-6px 1px -5px 6px;fill:var(--muted);vertical-align:-.1em}
 .rt.pr small{font-size:var(--f5)}
 .log.pno{display:flex;align-items:center;gap:10px;padding:6px 0} .log.pno .pnh{flex:1;min-width:0} .log.pno .pnh>span{flex:none} .log.pno .pnh>.note{flex:1;min-width:0} .log.pno select{width:5.8em!important;flex:none;margin-top:0!important;color:var(--muted)}
@@ -1090,7 +1091,7 @@ ASK.forEach((x,i)=>{x.id=["c:purpose", "c:cat", "c:districts", "c:bmin+bmax", "c
 /* The user decides which checklist questions are worth asking; switched-off ones vanish from the checklist, call mode and owner message. */
 const askOn=x=>!S.cfg.askOff.includes(x.id);
 const ON=k=>!S.cfg.off.includes(k);
-const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['newm','待办里的“新房源对得上的客户”'],['pmark','列表上的“新上”“降价”标记'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
+const MODS=[['promo','推广内容（房源的“推广”页签）'],['plan','推盘方案'],['neg','议价记录'],['views','看房反馈和给业主的带看汇报'],['newm','待办里的“新房源对得上的客户”'],['pmark','列表上的“新上”“降价”标记'],['tpl','消息模板'],['cert','拍房产证识别'],['star','主推（房源）、重点（客户）'],['dai','代办业务（过户、亲属买卖、赠与、析产、继承、旧证换证）']];
 function offFields(){const on=new Set(),off=new Set();ASKP.forEach(x=>x[2].forEach(k=>(askOn(x)?on:off).add(k)));return new Set([...off].filter(k=>!on.has(k)))}
 
 /* Long question lists show the first five; the rest open on request. */
@@ -1598,10 +1599,10 @@ function row(o,right,quick,after,pick,sub){
     const rt=right||`<b class="price">${priceHTML(o,dealPriceOf(o))}</b><small${fp?' class="fp"':''}>${esc(!pActive(o)?o.status:fp||rent||unit)}</small>`;
     const picking=S.sel&&(!right||!!pick),tag=rowTag(o);
     const thumb=!right?`<span class="thumb${cover?'':' ph0 k'+(PH_TINT[o.cat]||0)}">${cover?`<img alt="" loading="lazy" decoding="async" src="${esc(cover)}">`:esc(PH_SHORT[o.cat]||o.cat||'未分类')}</span>`:'';
-    return `<button class="row${right?'':' pl'}${picking?' pk':''}${pActive(o)||right&&S.tab==='todo'?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${thumb}<span class="mid"><span class="t tn">${esc(o.name)}${o.addr?` <small>${esc(o.addr)}</small>`:''}${hasKey?KEY_ICON.replace('KEY',hasKey):''}${tag?` <i class="tx ${tag[1]}">${esc(tag[0])}</i>`:''}</span><span class="m sgm">${sub?`<span class="sl"><i> · </i><b class="sb">${esc(sub)}</b></span>`+seg([nowPriceTxt(o),pk].filter(Boolean).join(' · ')):seg(meta.filter(Boolean).join(' · ')||'信息待补充')}</span></span><span class="rt${right?'':' pr'}">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
+    return `<button class="row${right?'':' pl'}${picking?' pk':''}${pActive(o)||right&&S.tab==='todo'?'':' off'}${q||after?' hasq':''}" data-act="${picking?'selrow':'open'}" data-id="${esc(o.id)}">${picking?`<span class="ck${S.sel.has(o.id)?' on':''}">${S.sel.has(o.id)?'✓':''}</span>`:''}${thumb}<span class="mid"><span class="t tn">${nmHTML(o.name)}${o.addr?` <small>${esc(o.addr)}</small>`:''}${hasKey?KEY_ICON.replace('KEY',hasKey):''}${tag?` <i class="tx ${tag[1]}">${esc(tag[0])}</i>`:''}</span><span class="m sgm">${sub?`<span class="sl"><i> · </i><b class="sb">${esc(sub)}</b></span>`+seg([nowPriceTxt(o),pk].filter(Boolean).join(' · ')):seg(meta.filter(Boolean).join(' · ')||'信息待补充')}</span></span><span class="rt${right?'':' pr'}">${rt}</span></button>${q?quickHTML(o):''}${after||''}`;
   }
   const g=cActive(o)?o.stage:'–';
-  return `<button class="row${right?'':' cl'}${cActive(o)||right&&S.tab==='todo'?'':' off'}${q||after?' hasq':''}" data-act="open" data-id="${esc(o.id)}"><span class="grade ${esc(g)}">${esc(g)}</span><span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">主推</i>':''}${esc(o.name)}${o.phone?`<small>${esc(o.phone)}</small>`:''}</span><span class="m sgm">${segl(clientMeta(o)||'需求待补充')}</span></span><span class="rt">${right||(cActive(o)?(o.next?dueLabel(o.next):''):`<small>${esc(o.stage)}</small>`)}</span></button>${q?quickHTML(o):''}${after||''}`;
+  return `<button class="row${right?'':' cl'}${cActive(o)||right&&S.tab==='todo'?'':' off'}${q||after?' hasq':''}" data-act="open" data-id="${esc(o.id)}"><span class="grade ${esc(g)}">${esc(g)}</span><span class="mid"><span class="t">${o.star&&ON('star')?'<i class="st">重点</i>':''}${esc(o.name)}${o.phone?`<small>${esc(o.phone)}</small>`:''}</span><span class="m sgm">${segl(clientMeta(o)||'需求待补充')}</span></span><span class="rt">${right||(cActive(o)?(o.next?dueLabel(o.next):''):`<small>${esc(o.stage)}</small>`)}</span></button>${q?quickHTML(o):''}${after||''}`;
 }
 
 /* ---------- photos ---------- */
@@ -1953,7 +1954,7 @@ function routeHTML(c){
     <label class="fld" for="r_place"><span>集合地点（可不填）</span><input id="r_place" type="text" value="${esc(R.place||'')}" placeholder="如 勒流大润发正门"></label>
   </div>
   <div class="sec"><b>发给客户</b><pre class="copy" id="r_m"></pre><div><button class="btn" data-act="appt-copy" data-v="r_m">复制给客户</button></div></div>
-  ${ps.map((p,i)=>`<div class="sec"><b>发给业主：${esc(p.name)}${p.addr?' '+esc(p.addr):''}</b><pre class="copy" id="r_o${i}"></pre><div class="acts">${p.ownerPhone?telBtn(p.owner||'业主',p.ownerPhone):''}<button class="btn" data-act="appt-copy" data-v="r_o${i}">复制给业主</button></div></div>`).join('')}
+  ${ps.map((p,i)=>`<div class="sec"><b>发给业主：${pNmHTML(p)}</b><pre class="copy" id="r_o${i}"></pre><div class="acts">${p.ownerPhone?telBtn(p.owner||'业主',p.ownerPhone):''}<button class="btn" data-act="appt-copy" data-v="r_o${i}">复制给业主</button></div></div>`).join('')}
   <div class="foot"><button class="btn" style="flex:0 0 auto;padding:0 18px" data-act="route-back">返回</button><button class="btn pri" data-act="route-save">保存全部安排</button><button class="btn" data-act="route-save" data-cal="1">保存并加日历</button></div>`;
 }
 function routeTimes(n){
@@ -1974,7 +1975,7 @@ function updateRoute(){
 function fbmHTML(c){
   const L=apptsOf(c).filter(a=>!a.done&&diffDays(a.date)<=0).map(a=>({a,p:S.items.get(a.pid)})).filter(x=>x.p&&!x.p.deleted);
   return `<div class="sh-head"><div><h3>一起记反馈</h3><p>${esc(c.name)} · ${L.length} 套</p></div></div>
-  ${L.map(({p},i)=>`<div class="sec" data-fb="${esc(p.id)}"><b>${esc(p.name)}${p.addr?' <small>'+esc(p.addr)+'</small>':''}<small> · ${esc(priceTxt(p))}</small></b>
+  ${L.map(({p},i)=>`<div class="sec" data-fb="${esc(p.id)}"><b>${nmHTML(p.name)}${p.addr?' <small class="dn">'+esc(p.addr)+'</small>':''}<small> · ${esc(priceTxt(p))}</small></b>
     <div class="fgrid"><label class="fld"><span>喜欢的点</span><input data-k="like" type="text" placeholder="如 位置、可入车"></label><label class="fld"><span>顾虑的点</span><input data-k="dislike" type="text" placeholder="如 价格高、要大修"></label>
     <label class="fld"><span>态度</span><select data-k="verdict"><option value="">未填</option><option>很满意，想谈价</option><option>想再看或考虑中</option><option>一般</option><option>不合适</option></select></label><label class="fld"><span>出价（${isRent(p)?'元/月':'万'}，可不填）</span><input data-k="amt" type="number" inputmode="decimal" step="any"></label></div></div>`).join('')||'<p class="note">今天没有待记反馈的带看。</p>'}
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="fbm-save">保存</button></div>`;
@@ -2048,7 +2049,7 @@ const dayLab=n=>n<0?`<span class="due bad">${-n}天前</span>`:n===0?'<span clas
 function apptRow(x){
   const n=diffDays(x.a.date),lab=dayLab(n);
   const dt=new Date(x.a.date+'T00:00:00');
-  return `<button class="row hasq" data-act="open" data-id="${esc(x.p.id)}" data-tab="info"><span class="mid"><span class="t">${esc(x.c.name)}<small>看 ${esc(x.p.name)}${x.p.addr?' '+esc(x.p.addr):''}</small></span><span class="m"><span class="nu">${dt.getMonth()+1}月${dt.getDate()}日${x.a.time?' '+esc(x.a.time):''}</span>${n>=0&&apptOff(x)?' · <span style="color:var(--warn)">'+esc(apptOff(x))+'</span>':n<=0?' · 看完记一下客户的反应':''}</span></span><span class="rt">${lab}</span></button><div class="qa wr">${n<=0&&(()=>{const due=apptsOf(x.c).filter(a=>!a.done&&diffDays(a.date)<=0).sort((a,b)=>(a.date+(a.time||''))<(b.date+(b.time||''))?-1:1);return due.length>1&&due[0].pid===x.p.id})()?`<button class="qb" data-act="fbm-open" data-c="${esc(x.c.id)}">一起记反馈</button>`:''}${n<=0?`<button class="qb" data-act="appt-fb" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记反馈</button>`:''}${callBtns(x.c,x.p)}${n>0||n===0&&(!x.a.time||new Date(x.a.date+'T'+x.a.time+':00')>Date.now())?`<button class="qb" data-act="appt-cal" data-c="${esc(x.c.id)}" data-d="${esc(x.a.date)}">加到日历</button>`:''}<button class="qb" data-act="appt-skip" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}" data-d="${esc(x.a.date)}">${n<=0?'没看成':'取消带看'}</button></div>`;
+  return `<button class="row hasq" data-act="open" data-id="${esc(x.p.id)}" data-tab="info"><span class="mid"><span class="t">${esc(x.c.name)}<small>看 ${pNmHTML(x.p)}</small></span><span class="m"><span class="nu">${dt.getMonth()+1}月${dt.getDate()}日${x.a.time?' '+esc(x.a.time):''}</span>${n>=0&&apptOff(x)?' · <span style="color:var(--warn)">'+esc(apptOff(x))+'</span>':n<=0?' · 看完记一下客户的反应':''}</span></span><span class="rt">${lab}</span></button><div class="qa wr">${n<=0&&(()=>{const due=apptsOf(x.c).filter(a=>!a.done&&diffDays(a.date)<=0).sort((a,b)=>(a.date+(a.time||''))<(b.date+(b.time||''))?-1:1);return due.length>1&&due[0].pid===x.p.id})()?`<button class="qb" data-act="fbm-open" data-c="${esc(x.c.id)}">一起记反馈</button>`:''}${n<=0?`<button class="qb" data-act="appt-fb" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}">记反馈</button>`:''}${callBtns(x.c,x.p)}${n>0||n===0&&(!x.a.time||new Date(x.a.date+'T'+x.a.time+':00')>Date.now())?`<button class="qb" data-act="appt-cal" data-c="${esc(x.c.id)}" data-d="${esc(x.a.date)}">加到日历</button>`:''}<button class="qb" data-act="appt-skip" data-c="${esc(x.c.id)}" data-p="${esc(x.p.id)}" data-d="${esc(x.a.date)}">${n<=0?'没看成':'取消带看'}</button></div>`;
 }
 /* One client's viewings on the same day share one card, stops listed by time. */
 function apptGroups(list){
@@ -2061,7 +2062,7 @@ function apptGroupRow(g){
   const x=g[0],n=diffDays(x.a.date),lab=dayLab(n);
   const dt=new Date(x.a.date+'T00:00:00');
   const calOk=n>0||n===0&&g.some(y=>!y.a.time||new Date(y.a.date+'T'+y.a.time+':00')>Date.now());
-  const stops=g.map(y=>`<div class="stop"><span class="tm">${y.a.time?esc(y.a.time):'时间未定'}</span><button class="sn" data-act="open" data-id="${esc(y.p.id)}" data-tab="info">${esc(y.p.name)}${y.p.addr?' '+esc(y.p.addr):''}${n>=0&&apptOff(y)?'<small style="color:var(--warn)"> '+esc(apptOff(y))+'</small>':''}</button><button class="qb sm" data-act="appt-skip" data-c="${esc(y.c.id)}" data-p="${esc(y.p.id)}" data-d="${esc(y.a.date)}">${n<=0?'没看成':'取消'}</button></div>`).join('');
+  const stops=g.map(y=>`<div class="stop"><span class="tm">${y.a.time?esc(y.a.time):'时间未定'}</span><button class="sn" data-act="open" data-id="${esc(y.p.id)}" data-tab="info">${pNmHTML(y.p)}${n>=0&&apptOff(y)?'<small style="color:var(--warn)"> '+esc(apptOff(y))+'</small>':''}</button><button class="qb sm" data-act="appt-skip" data-c="${esc(y.c.id)}" data-p="${esc(y.p.id)}" data-d="${esc(y.a.date)}">${n<=0?'没看成':'取消'}</button></div>`).join('');
   return `<button class="row hasq" data-act="open" data-id="${esc(x.c.id)}" data-tab="need"><span class="mid"><span class="t">${esc(x.c.name)}<small>${dt.getMonth()+1}月${dt.getDate()}日 · 看 ${g.length} 套</small></span>${n<=0?'<span class="m">看完记一下客户的反应</span>':''}</span><span class="rt">${lab}</span></button><div class="stops">${stops}</div><div class="qa wr">${n<=0?`<button class="qb" data-act="fbm-open" data-c="${esc(x.c.id)}">一起记反馈</button>`:''}${callBtns(x.c)}${calOk?`<button class="qb" data-act="appt-cal" data-c="${esc(x.c.id)}" data-d="${esc(x.a.date)}">加到日历</button>`:''}</div>`;
 }
 /* Booking a viewing sets the follow-up of both the client and the listing to that day. That is one thing to do, so it shows once, under 带看安排 (user, 2026-12-22);
@@ -2071,7 +2072,7 @@ function dueItems(){const held=heldByAppt();return live().filter(o=>(isActive(o)
 /* ---------- someone asked about this listing: a client is created in seconds and tied to it ---------- */
 const inqOf=c=>Array.isArray(c.inq)?c.inq:[];
 function inqHTML(p){
-  return `<div class="sh-head"><div><h3>有人咨询</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}（${esc(priceTxt(p))}）</p></div></div>
+  return `<div class="sh-head"><div><h3>有人咨询</h3><p>${pNmHTML(p)}（${esc(priceTxt(p))}）</p></div></div>
   <div class="fgrid">
     <label class="fld" for="i_name"><span>称呼 *</span><input id="i_name" type="text" placeholder="如 陈生"></label>
     <label class="fld" for="i_phone"><span>电话或微信</span><input id="i_phone" type="text" inputmode="tel"></label>
@@ -2216,13 +2217,13 @@ const dealHint=t=>t?`<span class="due" style="color:var(--good)">${esc(t)}</span
 const dealLog=(c,cdue)=>cdue?`<button class="qb" data-act="qlog" data-id="${esc(c.id)}">记一笔</button>`:'';
 function dealRow(d){
   const {c,p}=d,x=dealInfo(d),g=x.cg||x.pg;
-  return `<button class="row hasq" data-act="open" data-id="${esc(p.id)}" data-tab="match" style="align-items:flex-start"><span class="mid"><span class="t" style="white-space:normal">${esc(c.name)}<small>× ${esc(p.name)}${p.addr?' '+esc(p.addr):''}</small></span><span class="m" style="white-space:normal">${segs(x.line)}</span>${dealHint(x.hint)}${dealGap(g,!x.hint||x.cdue)}</span><span class="due" style="color:var(--muted)">›</span></button><div class="qa">${x.main}${dealLog(c,x.cdue)}${callBtns(c,p)}</div>`;
+  return `<button class="row hasq" data-act="open" data-id="${esc(p.id)}" data-tab="match" style="align-items:flex-start"><span class="mid"><span class="t" style="white-space:normal">${esc(c.name)}<small>× ${pNmHTML(p)}</small></span><span class="m" style="white-space:normal">${segs(x.line)}</span>${dealHint(x.hint)}${dealGap(g,!x.hint||x.cdue)}</span><span class="due" style="color:var(--muted)">›</span></button><div class="qa">${x.main}${dealLog(c,x.cdue)}${callBtns(c,p)}</div>`;
 }
 /* One client on several listings: his name, his follow-up and his phone once, then each listing with its own state and buttons (user, 2027-01-01). */
 function dealGroup(ds){
   const c=ds[0].c,xs=ds.map(dealInfo),log=dealLog(c,xs[0].cdue),call=callBtns(c);
   return `<button class="row hasq dgh" data-act="open" data-id="${esc(c.id)}" data-tab="match" style="align-items:flex-start"><span class="mid"><span class="t" style="white-space:normal">${esc(c.name)}<small>在谈 ${ds.length} 套</small></span>${dealGap(xs[0].cg,true)}</span><span class="due" style="color:var(--muted)">›</span></button>${log||call?`<div class="qa dgq">${log}${call}</div>`:''}`+
-    ds.map((d,i)=>{const p=d.p,x=xs[i],b=x.main+ownerCall(p);return `<button class="row dgi${b?' hasq':''}" data-act="open" data-id="${esc(p.id)}" data-tab="match" style="align-items:flex-start"><span class="mid"><span class="t" style="white-space:normal">${esc(p.name)}${p.addr?`<small>${esc(p.addr)}</small>`:''}</span><span class="m" style="white-space:normal">${segs(x.line)}</span>${dealHint(x.hint)}${dealGap(x.pg,!x.hint)}</span><span class="due" style="color:var(--muted)">›</span></button>${b?`<div class="qa dgi">${b}</div>`:''}`}).join('');
+    ds.map((d,i)=>{const p=d.p,x=xs[i],b=x.main+ownerCall(p);return `<button class="row dgi${b?' hasq':''}" data-act="open" data-id="${esc(p.id)}" data-tab="match" style="align-items:flex-start"><span class="mid"><span class="t" style="white-space:normal">${nmHTML(p.name)}${p.addr?`<small class="dn">${esc(p.addr)}</small>`:''}</span><span class="m" style="white-space:normal">${segs(x.line)}</span>${dealHint(x.hint)}${dealGap(x.pg,!x.hint)}</span><span class="due" style="color:var(--muted)">›</span></button>${b?`<div class="qa dgi">${b}</div>`:''}`}).join('');
 }
 function dealRows(deals){
   const by=new Map();deals.forEach(d=>{if(by.has(d.c.id))by.get(d.c.id).push(d);else by.set(d.c.id,[d])});
@@ -2934,7 +2935,7 @@ function wonCands(p){
 }
 function wonHTML(p){
   const cs=wonCands(p);
-  return `<div class="sh-head"><div><h3>${isRent(p)?'租给了谁？':'卖给了谁？'}</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}</p></div></div>
+  return `<div class="sh-head"><div><h3>${isRent(p)?'租给了谁？':'卖给了谁？'}</h3><p>${pNmHTML(p)}</p></div></div>
   ${cs.length?`<div>${cs.map(c=>`<button class="row" style="width:100%;text-align:left" data-act="won-pick" data-c="${esc(c.id)}"><span class="mid"><span class="t">${esc(c.name)}</span><span class="m">${esc([c.phone,budgetTxt(c),c.pay].filter(Boolean).join(' · '))}</span></span></button>`).join('')}</div>`:'<p class="note">没有看过或议过这套的客户。</p>'}
   ${p.dealOld&&p.dealOld.prog?`<div class="acts"><button class="btn" data-act="won-old">接着上次的交易进度${(c=>c&&!c.deleted?'（买家 '+esc(c.name)+'）':'')(S.items.get(p.dealOld.buyer))}</button></div>`:''}
   <div class="foot"><button class="btn" data-act="won-pick" data-c="">不是我的客户 / 以后再选</button></div>`;
@@ -2961,7 +2962,7 @@ function cwonHTML(c){
   const ps=cwonCands(c);
   return `<div class="sh-head"><div><h3>${esc(c.name)} ${c.deal==='租房'?'租了哪套？':'买了哪套？'}</h3><p>选了之后，房源会转为已成交，并开始记交易进度</p></div></div>
   ${ps.length>6?`<input id="cw_q" type="search" placeholder="搜地址或称呼" autocomplete="off">`:''}
-  <div id="cw_list">${ps.map(p=>`<button class="row" style="width:100%;text-align:left" data-act="cwon-pick" data-p="${esc(p.id)}" data-k="${esc([p.name,p.addr,p.owner,p.district].join(' ').toLowerCase())}"><span class="mid"><span class="t">${esc(p.name)}${p.addr?'<small>'+esc(p.addr)+'</small>':''}</span><span class="m">${esc([p.deal,p.cat,priceTxt(p),p.status!=='有效'?p.status:''].filter(Boolean).join(' · '))}</span></span></button>`).join('')||'<p class="note">没有可选的房源</p>'}</div>
+  <div id="cw_list">${ps.map(p=>`<button class="row" style="width:100%;text-align:left" data-act="cwon-pick" data-p="${esc(p.id)}" data-k="${esc([p.name,p.addr,p.owner,p.district].join(' ').toLowerCase())}"><span class="mid"><span class="t">${nmHTML(p.name)}${p.addr?'<small class="dn">'+esc(p.addr)+'</small>':''}</span><span class="m">${esc([p.deal,p.cat,priceTxt(p),p.status!=='有效'?p.status:''].filter(Boolean).join(' · '))}</span></span></button>`).join('')||'<p class="note">没有可选的房源</p>'}</div>
   <div class="foot"><button class="btn" data-act="cwon-pick" data-p="">不是我的房源 / 在别处成交</button></div>`;
 }
 function cwonPick(cid,pid){
@@ -2977,7 +2978,7 @@ const linksOf=p=>(Array.isArray(p&&p.links)?p.links:[]).map(id=>S.items.get(id))
 function linkBlock(o){
   const ls=linksOf(o);
   if(!ls.length)return '';
-  return `<div class="sec"><b>同一地块的其他方案</b>${ls.map(x=>`<div class="row" style="padding:8px 0;border:0"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.landType,specs(x,true),pActive(x)?'':x.status].filter(Boolean).join(' · '))}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></div><div class="qd"><button class="chip" data-act="open" data-id="${esc(x.id)}">打开</button><button class="chip" data-act="link-del" data-id="${esc(o.id)}" data-v="${esc(x.id)}">取消关联</button></div>`).join('')}<div><button class="btn" data-act="link-new" data-id="${esc(o.id)}">${ls.length?'再关联一个方案':'关联另一个方案（如只买一部分 / 整块一起买）'}</button></div></div>`;
+  return `<div class="sec"><b>同一地块的其他方案</b>${ls.map(x=>`<div class="row" style="padding:8px 0;border:0"><span class="mid"><span class="t">${nmHTML(x.name)}${x.addr?'<small class="dn">'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.landType,specs(x,true),pActive(x)?'':x.status].filter(Boolean).join(' · '))}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></div><div class="qd"><button class="chip" data-act="open" data-id="${esc(x.id)}">打开</button><button class="chip" data-act="link-del" data-id="${esc(o.id)}" data-v="${esc(x.id)}">取消关联</button></div>`).join('')}<div><button class="btn" data-act="link-new" data-id="${esc(o.id)}">${ls.length?'再关联一个方案':'关联另一个方案（如只买一部分 / 整块一起买）'}</button></div></div>`;
 }
 /* How near another listing is to this one: 4 the same address, 3 the same owner, 2 the same estate, 1 the same town (user, 2027-01-02: the other plan of a plot has to come first in the list). */
 function linkNear(p){
@@ -2990,8 +2991,8 @@ function linkNear(p){
 function linkHTML(p){
   const have=new Set((p.links||[]).concat([p.id])),ph=normTxt(p.ownerPhone),nr=linkNear(p),sc=new Map();
   const cs=props().filter(x=>pActive(x)&&!have.has(x.id)).map(x=>{sc.set(x.id,nr(x));return x}).sort((a,b)=>sc.get(b.id)-sc.get(a.id)||byUpdated(a,b)).slice(0,30);
-  return `<div class="sh-head"><div><h3>关联另一个方案</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}（${esc(priceTxt(p))}）</p></div></div>
-  ${cs.length?`<div>${cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${sc.get(x.id)===4?' · 地址相同':''}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join('')}</div>`:'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
+  return `<div class="sh-head"><div><h3>关联另一个方案</h3><p>${pNmHTML(p)}（${esc(priceTxt(p))}）</p></div></div>
+  ${cs.length?`<div>${cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${nmHTML(x.name)}${x.addr?'<small class="dn">'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${sc.get(x.id)===4?' · 地址相同':''}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join('')}</div>`:'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
   <div class="foot"><button class="btn" data-act="link-back">返回</button></div>`;
 }
 function setLink(aId,bId,on){
@@ -3042,7 +3043,7 @@ function phonesHTML(){
   if(!L.length)return `<div class="sh-head"><div><h3>补业主电话</h3><p>所有有效房源都有业主电话了</p></div></div><div class="foot"><button class="btn" data-act="close">关闭</button></div>`;
   return `<div class="sh-head"><div><h3>补业主电话</h3><p>${L.length} 套有效房源还没有业主电话，填完一起保存</p></div></div>
   <details><summary>粘贴一批，自动对上房源</summary><div class="sec" style="margin-top:8px"><textarea id="ph_paste" rows="4" placeholder="每行一套：地址或门牌 + 称呼 + 电话，顺序随意。如：&#10;某某路8号 陈生 13912345678&#10;某某巷12号 13800001111 何小姐"></textarea><div><button class="btn" data-act="phones-match">对上房源</button></div></div></details>
-  <div class="phl">${L.map(p=>`<div class="sec" style="gap:6px"><b style="font-weight:600">${esc(p.name)}${p.addr?' <small>'+esc(p.addr)+'</small>':''}<small> · ${segs([p.cat,priceTxt(p)].filter(Boolean).join(' · '))}</small></b><div class="fgrid"><label class="fld"><span>业主称呼</span><input data-ph-owner="${esc(p.id)}" type="text" value="${esc(p.owner||'')}"></label><label class="fld"><span>电话</span><input data-ph-tel="${esc(p.id)}" type="tel" inputmode="tel"></label></div></div>`).join('')}</div>
+  <div class="phl">${L.map(p=>`<div class="sec" style="gap:6px"><b style="font-weight:600">${nmHTML(p.name)}${p.addr?' <small class="dn">'+esc(p.addr)+'</small>':''}<small> · ${segs([p.cat,priceTxt(p)].filter(Boolean).join(' · '))}</small></b><div class="fgrid"><label class="fld"><span>业主称呼</span><input data-ph-owner="${esc(p.id)}" type="text" value="${esc(p.owner||'')}"></label><label class="fld"><span>电话</span><input data-ph-tel="${esc(p.id)}" type="tel" inputmode="tel"></label></div></div>`).join('')}</div>
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="phones-save">保存</button></div>`;
 }
 /* Match pasted lines to listings by the address text they contain; no Claude, works offline. */
@@ -3303,7 +3304,7 @@ function chipsHTML(){
   if(S.tab==='dai')return daiChips();
   const base=(S.tab==='props'?PCH.filter(x=>x!=='急售'||S.f==='急售'||(!S.viewer&&props().some(p=>pActive(p)&&p.mood==='急售'))):CCH).map(x=>`<button class="chip${S.f===x?' on':''}" data-act="chip" data-v="${x}">${S.tab==='clients'&&x.length===1?x+'类':x}</button>`).join('');
   const anyStar=ON('star')&&(S.tab==='props'?props():clients()).some(x=>x.star);
-  const star=anyStar||(S.onlyStar&&ON('star'))?`<button class="chip${S.onlyStar?' on':''}" data-act="star-filter">主推</button>`:'';
+  const star=anyStar||(S.onlyStar&&ON('star'))?`<button class="chip${S.onlyStar?' on':''}" data-act="star-filter">${S.tab==='clients'?'重点':'主推'}</button>`:'';
   if(S.tab!=='props')return star+base;
   const fc=!S.viewer&&S.forC&&S.items.get(S.forC);
   if(fc&&!fc.deleted&&cActive(fc))return `<button class="chip on" data-act="forc-off" aria-label="取消按客户筛选">按${esc(fc.name)}的需求 ✕</button>`+(()=>{const sc=S.cat;S.cat='';const L=forCList()||[];S.cat=sc;const cs=CATS.filter(c=>c===sc||L.some(x=>catOn([c],x.o)||cat2Of(x.o)===c));return cs.length>1||sc?'<span style="flex:none;width:1px;background:var(--line);margin:3px 2px"></span>'+cs.map(x=>`<button class="chip${sc===x?' on':''}" data-act="cat" data-v="${x}">${x}</button>`).join(''):''})();
@@ -3343,7 +3344,11 @@ function fieldHTML(f,v){
   const lab=f.l+(f.u?' <i class="u">'+unitTxt()+'</i>':'')+(f.dyn&&!S.cfg.vs.length?'（先到设置添加）':'');
   return `<label class="fld${f.w?' w2':''}${f.cl?' '+f.cl:''}" for="${id}"><span>${lab}${f.req?' *':''}</span>${inp}</label>`;
 }
-const titleHTML=(n,no)=>{n=String(n||'');if(!no)return esc(n);const k=Math.min(2,n.length);return esc(n.slice(0,n.length-k))+'<span class="nw">'+esc(n.slice(n.length-k))+' <small>'+esc(no)+'</small></span>'};
+/* House numbers stay in one piece when a name wraps: 某某巷4号, 12座2单元2406 (user, 2027-01-02). HTML only, never inside an option. */
+const DN_RE=/(?:[A-Za-z]?\d[\dA-Za-z\-－]*(?:单元|[号栋座幢楼层期室房])?(?:之[一二三四五六七八九十\d]+)?)+/g,
+  nmHTML=n=>{n=String(n||'');let h='',i=0;n.replace(DN_RE,(m,k)=>{h+=esc(n.slice(i,k))+(m.length>1?'<span class="dn">'+esc(m)+'</span>':esc(m));i=k+m.length;return m});return h+esc(n.slice(i))},
+  pNmHTML=p=>nmHTML(p.name)+(p.addr?' <span class="dn">'+esc(p.addr)+'</span>':''),
+  titleHTML=(n,no)=>{n=String(n||'');if(!no)return nmHTML(n);let i=Math.max(0,n.length-2);while(i>0&&n.length-i<8&&/[\dA-Za-z]/.test(n[i-1])&&/[\dA-Za-z号栋座幢楼层期]/.test(n[i]))i--;return nmHTML(n.slice(0,i))+'<span class="nw">'+esc(n.slice(i))+' <small>'+esc(no)+'</small></span>'};
 function formHTML(sh){
   const isP=sh.kind==='p',fields=isP?PF:CF;
   const last=isP&&!sh.id?(props().sort((a,b)=>(b.created||0)-(a.created||0))[0]||{}):{};
@@ -6099,7 +6104,7 @@ function bExtra(o,isC){
 const bMiss=(o,isC)=>!isC&&onlyTown(o.name)?['地址'].concat(bMiss({...o,name:'-'})):isC?[!has(o.phone)&&'电话',!budgetTxt(o)&&!o.umax&&'预算',!o.districts&&'区域',!o.cat&&!o.rooms&&'想要什么房'].filter(Boolean):[!has(o.price)&&'价格',!o.cat&&'分类',!has(o.area)&&!has(o.land)&&'面积',o.cat&&HALLY(o.cat)&&noRooms(o)&&'几房',o.cat==='出租屋'&&!unitsTotal(o)&&'套数',!o.ownerPhone&&!o.contactPhone&&'业主电话'].filter(Boolean);
 function bRow(x,i,main,ex){
   const o=x.o,isC=o.kind==='c',ml=main(o).filter(Boolean).join(' · '),said=ml.split(/ · | /),fx=bExtra(o,isC).filter(y=>y[0]||!said.includes(String(y[1]))),ms=bMiss(o,isC),no=isC?o.phone:o.addr;
-  return `<div class="brow"><label class="bck"><input type="checkbox" data-bsel="${i}"${x.on?' checked':''} aria-label="导入${esc(o.name)}"></label><button class="mid bbody" data-act="bed" data-i="${i}" aria-label="改${esc(o.name)}"><span class="t">${esc(o.name)}${no?`<small>${esc(no)}</small>`:''}<i>改</i></span><span class="m sgm">${segl(ml)}</span>${fx.length?`<span class="bfx">${fx.map(y=>`<span>${y[0]?`<i>${esc(y[0])}</i>`:''}${esc(y[1])}</span>`).join('')}</span>`:''}${ms.length?`<span class="bms">没认到：${esc(ms.join('、'))}</span>`:''}${o.note?`<span class="m bnt">备注：${esc(o.note)}</span>`:''}${ex.filter(Boolean).join('')}</button></div>`;
+  return `<div class="brow"><label class="bck"><input type="checkbox" data-bsel="${i}"${x.on?' checked':''} aria-label="导入${esc(o.name)}"></label><button class="mid bbody" data-act="bed" data-i="${i}" aria-label="改${esc(o.name)}"><span class="t">${nmHTML(o.name)}${no?`<small class="dn">${esc(no)}</small>`:''}<i>改</i></span><span class="m sgm">${segl(ml)}</span>${fx.length?`<span class="bfx">${fx.map(y=>`<span>${y[0]?`<i>${esc(y[0])}</i>`:''}${esc(y[1])}</span>`).join('')}</span>`:''}${ms.length?`<span class="bms">没认到：${esc(ms.join('、'))}</span>`:''}${o.note?`<span class="m bnt">备注：${esc(o.note)}</span>`:''}${ex.filter(Boolean).join('')}</button></div>`;
 }
 /* One item opened for correction, right where it stands: the main boxes, plus every other box that something was recognised for. */
 function bedHTML(x,isC){
@@ -6581,7 +6586,7 @@ function syncQd(){
 }
 function qlogHTML(o){
   const last=(o.logs||[])[0];
-  return `<div class="sh-head"><div><h3>${esc(o.name)}${o.kind==='p'&&o.addr?' '+esc(o.addr):''}</h3><p>${last?'上次 '+fmtTs(last.ts)+'：'+esc(String(last.t||'').slice(0,40)):'还没有跟进记录'}</p></div></div>
+  return `<div class="sh-head"><div><h3>${o.kind==='p'?pNmHTML(o):esc(o.name)}</h3><p>${last?'上次 '+fmtTs(last.ts)+'：'+esc(String(last.t||'').slice(0,40)):'还没有跟进记录'}</p></div></div>
   ${phraseChips(o)}
   <textarea id="lt" rows="3" placeholder="或者自己写一笔"></textarea>
   ${qdRow(o.next)}
@@ -6713,7 +6718,7 @@ const calcOf=p=>[taxable(p)?'tax':'',loanable(p)&&pActive(p)?'loan':''].filter(B
 const calcSeg=(p,on)=>calcOf(p).length>1?`<div class="tabs calcseg"><div class="seg">${[['tax','税费'],['loan','首付月供']].map(x=>`<button class="${on===x[0]?'on':''}" data-act="${x[0]}-open" data-id="${esc(p.id)}" aria-selected="${on===x[0]}">${x[1]}</button>`).join('')}</div></div>`:'';
 function detailHTML(o){
   const isP=o.kind==='p',V=S.viewer;
-  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')&&(!isP||pActive(o))?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'取消主推':'设为主推'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>主推</button>`:''}</div>`}</div>`;
+  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')&&(!isP||pActive(o))?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${(o.star?'取消':'设为')+(isP?'主推':'重点')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>${isP?'主推':'重点'}</button>`:''}</div>`}</div>`;
   const nb=(S.nav||[]).length?S.items.get(S.nav[S.nav.length-1].id):null;
   const foot=`<div class="foot"><button class="btn" data-act="close">${nb?`<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">返回 ${esc(nb.name)}</span>`:'关闭'}</button>${V?'':`<button class="btn pri" data-act="edit" data-id="${esc(o.id)}">编辑</button>`}</div>`;
   if(!isP&&portraitOf(o))h+=`<p class="pf">${esc(portraitOf(o))}</p>`;
@@ -6844,7 +6849,7 @@ function negBlock(o){
   if(!all.length)return `<div class="acts mact"><button class="qb" data-act="offer-new" data-id="${esc(o.id)}"${isP?` data-p="${esc(o.id)}"`:` data-c="${esc(o.id)}"`}>记出价或回价</button></div>`;
   if(!pairs.length)return '';
   const oth=negOther(o);
-  return `<div class="sec"><b>议价记录</b>${pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${esc(other.name)}${!isP&&other.addr?' '+esc(other.addr):''}</div>${negBody(x.c,x.p,x.sum,o,pairs.length===1?oth:'')}</div>`}).join('')}${pairs.length===1?'':`<div class="acts mact">${oth}</div>`}</div>`;
+  return `<div class="sec"><b>议价记录</b>${pairs.map(x=>{const other=isP?x.c:x.p;return `<div class="log"><div style="font-weight:600">${isP?esc(other.name):pNmHTML(other)}</div>${negBody(x.c,x.p,x.sum,o,pairs.length===1?oth:'')}</div>`}).join('')}${pairs.length===1?'':`<div class="acts mact">${oth}</div>`}</div>`;
 }
 /* ---------- resale home tax estimate, by the user's own formula ---------- */
 const TAX_CATS=['商品房','单家','出租屋','联排别墅','独栋别墅','地皮'];
@@ -6879,7 +6884,7 @@ function taxHTML(p){
   const v=(x,d)=>esc(x!=null&&x!==''?x:(d!=null?d:''));
   const sel=(id,lab,opts,cur)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${opts.map(o=>`<option value="${esc(o[0])}"${String(cur)===String(o[0])?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
   const vt=valTax(p),bz=bizTax(p);
-  return `<div class="sh-head"><div><h3>税费测算</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''} · ${bz?'非住宅，个人名下':'一次性付款'}</p></div></div>
+  return `<div class="sh-head"><div><h3>税费测算</h3><p>${pNmHTML(p)} · ${bz?'非住宅，个人名下':'一次性付款'}</p></div></div>
   ${calcSeg(p,'tax')}
   ${vt?`<p class="note">核价记录：${esc(valLine(vt))}${valAgeM(vt)>=3?'，已过 '+valAgeM(vt)+' 个月，可能要重新核':''}</p>`:''}
   <div class="fgrid">
@@ -7059,7 +7064,7 @@ function loanHTML(p){
   if(!K.ratio.includes(Number(t.ratio)))t.ratio=K.r;if(!K.years.includes(Number(t.years)))t.years=K.y;
   const sel=(id,lab,arr,cur,suf)=>`<label class="fld" for="${id}"><span>${lab}</span><select id="${id}">${arr.map(v=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${v}${suf}</option>`).join('')}</select></label>`;
   const vb=valSorted(p).filter(x=>x.k==='bank'&&valAgeM(x)<6).sort((a,b)=>b.v-a.v),vo=vb.length?null:valSorted(p).find(x=>x.k==='bank'&&Number(x.v)===Number(t.eval)),rt=ratesOf(kd,t.years);
-  const head=`<div class="sh-head"><div><h3>首付月供</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}${kd?' · '+K.name:''}</p></div></div>
+  const head=`<div class="sh-head"><div><h3>首付月供</h3><p>${pNmHTML(p)}${kd?' · '+K.name:''}</p></div></div>
   ${calcSeg(p,'loan')}
   ${p.cat==='厂房'?`<div class="qd"><span class="note">这是</span>${FAC_CATS.map(x=>`<button class="chip${p.fac===x?' on':''}" data-act="fac-set" data-id="${esc(p.id)}" data-v="${x}">${x}</button>`).join('')}</div>`:''}`;
   if(!kd)return head+`<p class="note">先选是哪一种：能贷几成、贷几年不一样。选一次就记到这套房源上。</p>
@@ -7348,11 +7353,11 @@ const codesOf=o=>(Array.isArray(o.list)?o.list:[]).filter(x=>x&&typeof x.c==='st
 const codeMsg=x=>'房源手账开通码：'+x.c+'\n1. 手机主屏幕上有手账图标的，从图标打开。没有的，用手机自带浏览器打开 '+APP_URL+' ，先“添加到主屏幕”，再从图标打开。\n2. 看到输码页，把这条消息整段粘贴进去，只用输一次。没看到输码页的，关掉再打开一次。';
 function saveCodes(){const w={kind:'g',id:'_codes',list:S.codes};store('_codes',w,()=>col.doc('_codes').set(w),'开通码')}
 function codesHTML(){
-  const L=S.codes||[],on=L.filter(x=>x.n&&!x.off).sort((a,b)=>b.ts-a.ts),off=L.filter(x=>x.n&&x.off),left=L.filter(x=>!x.n&&!x.off).length,row=x=>`<div class="srow" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:default"><span style="min-width:0"><b style="display:block;color:var(--ink)">${esc(x.n)}</b><small style="font-size:var(--f5);color:var(--muted)">${esc(x.c)}${x.off?' · 已停用':''}</small></span>${x.off?'':`<button class="qb" data-act="code-copy" data-v="${esc(x.c)}">复制</button>`}</div>`;
+  const L=S.codes||[],on=L.filter(x=>x.n&&!x.off).sort((a,b)=>b.ts-a.ts),off=L.filter(x=>x.n&&x.off),left=L.filter(x=>!x.n&&!x.off).length,row=x=>`<div class="srow" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:default"><span style="min-width:0"><b style="display:block;color:var(--ink)">${esc(x.n)}</b><small style="font-size:var(--f5);color:var(--muted)">${esc(x.c)}</small></span>${x.off?'':`<button class="qb" data-act="code-copy" data-v="${esc(x.c)}">复制</button>`}</div>`;
   return `<div class="sh-head"><div><h3>同事开通码</h3><p>同事手机上的手账，输一次码就能用</p></div></div>
   <div class="sec">${left?`<label class="fld" for="cg_n"><span>给谁开（名字只有你看得到）</span><input id="cg_n" type="text" maxlength="20" autocomplete="off" placeholder="如 阿明"></label><div><button class="btn pri" data-act="code-new">开一个码并复制</button></div>`:'<p class="note">备好的码用完了，跟 Claude 说“加开通码”。</p>'}</div>
   ${on.length?`<div class="sec"><b>在用 ${on.length} 个</b><div>${on.map(row).join('')}</div></div>`:''}${off.length?`<div class="sec"><b>已停用</b><div>${off.map(row).join('')}</div></div>`:''}
-  <div class="sec"><b>有人离职</b><p class="note">跟 Claude 说“停用某某”。他的手机下次联网打开手账就会锁住，其他人不受影响；他手机里的资料不会删，也看不到了。</p><p class="note">还有 ${left} 个没用的码。一个人一个码，停用时才分得清。</p></div>
+  <div class="sec"><b>有人离职</b><p class="note">跟 Claude 说“停用某某”。他的手机下次联网打开手账就会锁住，其他人不受影响；他手机里的资料不会删，也看不到了。</p><p class="note">${left?`还有 ${left} 个没用的码。`:''}一个人一个码，停用时才分得清。</p></div>
   <div class="foot"><button class="btn" data-act="settings">返回</button></div>`;
 }
 function settingsHTML(){
@@ -7399,7 +7404,7 @@ function settingsHTML(){
     <label class="fld" for="ph_p"><span>房源（联系业主）</span><textarea id="ph_p" rows="4">${esc(S.cfg.pp.join('\n'))}</textarea></label>
     <label class="fld" for="ph_c"><span>客户</span><textarea id="ph_c" rows="4">${esc(S.cfg.cp.join('\n'))}</textarea></label>
     <div><button class="btn" data-act="phrases-save">保存常用语</button></div></div>
-  <div class="sec"><b>回收站${tr.length?'（'+tr.length+'）':''}</b>${tr.length?`<div>${tr.map(o=>`<div class="log"><div>${esc(o.name)}${o.kind==='p'&&o.addr?' '+esc(o.addr):''}<small> · ${o.kind==='p'?'房源':'客户'} · 还剩 ${Math.max(0,KEEP_DAYS-Math.floor((Date.now()-o.deleted)/864e5))} 天</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="restore" data-id="${esc(o.id)}">恢复</button><button class="btn danger" data-act="purge" data-id="${esc(o.id)}">${S.confirmDel===o.id?'再点一次确认':'彻底删除'}</button></div></div>`).join('')}</div>`:`<p class="note">删除的房源和客户会在这里保留 ${KEEP_DAYS} 天，期间可以恢复。</p>`}</div>
+  <div class="sec"><b>回收站${tr.length?'（'+tr.length+'）':''}</b>${tr.length?`<div>${tr.map(o=>`<div class="log"><div>${o.kind==='p'?pNmHTML(o):esc(o.name)}<small> · ${o.kind==='p'?'房源':'客户'} · 还剩 ${Math.max(0,KEEP_DAYS-Math.floor((Date.now()-o.deleted)/864e5))} 天</small></div><div class="acts" style="margin-top:6px"><button class="btn" data-act="restore" data-id="${esc(o.id)}">恢复</button><button class="btn danger" data-act="purge" data-id="${esc(o.id)}">${S.confirmDel===o.id?'再点一次确认':'彻底删除'}</button></div></div>`).join('')}</div>`:`<p class="note">删除的房源和客户会在这里保留 ${KEEP_DAYS} 天，期间可以恢复。</p>`}</div>
   ${hasSample?'<div class="sec"><b>示例</b><div><button class="btn danger" data-act="clear-sample">清除示例数据</button></div></div>':live().length?'':'<div class="sec"><b>示例</b><div><button class="btn" data-act="sample">载入示例数据</button></div></div>'}
   <p class="note">显示：${S.textZoomFixed?'这里的字被放大了 '+Math.round((S.textZoom-1)*100)+'%，已经还原成正常字号':'字号正常'}${bodyPx()}（宽 ${Math.round(innerWidth)}）</p>
   <div class="foot"><button class="btn" data-act="close">关闭</button></div>`;
@@ -7640,7 +7645,7 @@ const daiHay=d=>[daiType(d),d.type,d.addr,d.town,d.from,d.fromPhone,d.to,d.toPho
 function daiRow(d,right){
   const px=daiPlanX(d),late=daiOpen(d)&&px.plan&&diffDays(planEnd(px)||px.plan)<0;
   const m=[daiType(d)+(daiSideTxt(d)?'（'+daiSideTxt(d)+'）':''),d.addr,daiOpen(d)?daiNextTxt(d):d.status,daiFeeTxt(d)].filter(Boolean).join(' · ');
-  return `<button class="row" data-act="dai-open" data-id="${esc(d.id)}"><span class="mid"><span class="t">${esc(daiWho(d))}</span><span class="m sgm">${segl(m)}</span></span>${right||(late?'<span class="due warn">已过预计日期</span>':'')}</button>`;
+  return `<button class="row" data-act="dai-open" data-id="${esc(d.id)}"><span class="mid"><span class="t">${nmHTML(daiWho(d))}</span><span class="m sgm">${segl(m)}</span></span>${right||(late?'<span class="due warn">已过预计日期</span>':'')}</button>`;
 }
 function daiChips(){return ['进行中','已办完','全部'].map(x=>`<button class="chip${(S.f==='有效'?'进行中':S.f)===x?' on':''}" data-act="chip" data-v="${x}">${x}</button>`).join('')}
 function daiListHTML(){
@@ -7749,7 +7754,7 @@ function daiHTML(d){
   const ed=S.matDel===d.id&&(d.mats||[]).length>0,mats=(d.mats||[]).map((x,i)=>`<div class="mrow"><span style="flex:1;min-width:0;padding:6px 0;line-height:1.4">${i+1}. ${esc(x.t)}</span>${ed?`<button class="chip del" data-act="dai-mdel" data-i="${i}" data-id="${esc(d.id)}" aria-label="删掉${esc(x.t)}">删</button>`:''}</div>`).join('');
   const tot=(d.mats||[]).length;
   const logs=(d.logs||[]).slice(0,8).map(l=>`<div class="m" style="font-size:var(--f5)">${esc(fmtTs(l.ts))} ${esc(l.t)}</div>`).join('');
-  return `<div class="sh-head"><div><h3>${esc(daiWho(d))} · ${esc(daiType(d))}</h3><p>${esc([d.town,d.addr,d.status].filter(Boolean).join(' · '))}</p></div></div>
+  return `<div class="sh-head"><div><h3>${esc(daiWho(d))} · ${esc(daiType(d))}</h3><p>${nmHTML([d.town,d.addr,d.status].filter(Boolean).join(' · '))}</p></div></div>
   ${whoList(people,ctb)}${tagLine(facts,'情况')}${d.note?tagLine([d.note],'备注'):''}
   <div class="sec"><b>办理进度${nx||cn?'':' · 全部完成'}</b>${daiSpan(d)&&(nx||cn)?`<p class="note">${esc(daiSpanTxt(d))}。${esc(daiEta(d))}。</p>`:''}${daiWJ(d)?'<p class="note">各镇街做法不一、政策常有调整，每一步先跟镇街和登记中心确认。小产权房、占用基本农田或生态红线的建筑不能登记，开单前先确认。</p>':''}${daiRBRiver(d)?'<p class="note">顺德《围内河涌管理实施办法》：主干河涌按堤脚线（或最高控制水位岸线、护岸顶边线）后退 10 米、支干河涌和支涌后退 5 米划为管理范围；范围内已建成的合法房屋不能单独在原址重建、改建、扩建，由镇街按河段统筹处置，方案报区水利部门同意后实施，鉴定为危房的优先安置。原址重建还是安置，以镇街方案为准，不要先答应客户。</p>':daiRB(d)?'<p class="note">先批后建：'+(daiRBTown(d)?'按区自然资源部门要求办好规划许可等手续':'拿到宅基地批准书和乡村建设规划许可证')+'才能拆旧动工，没批先拆会被当成违法建设。各镇街做法不一，每步先确认。'+(daiRBTown(d)?'':'城镇户口继承的村里老屋，一般只能修缮、不能整体拆了重建；一户多处宅基地的，一般只允许翻建一处。')+'</p>':''}${daiPayOK(d.type)&&daiOpen(d)?`<div class="acts mact"><button class="qb" data-act="flp" data-id="${esc(d.id)}">粘贴一段文字自动填</button></div>`:''}${steps}<div class="acts"><button class="btn pri" data-act="dai-prog-copy" data-id="${esc(d.id)}">复制进度消息给客户</button></div></div>
   <div class="sec"><b class="bh">材料清单 · ${tot} 项${tot?`<button data-act="dai-medit" data-id="${esc(d.id)}" aria-pressed="${ed}">${ed?'删好了':'删几项'}</button>`:''}</b><p class="note">客户自己准备，你复制清单发过去提醒就行。以登记中心${daiPayOK(d.type)&&daiPay(d)!=='全款'?'和银行':''}当天要求为准。</p><div class="mats">${mats}</div>
@@ -9336,7 +9341,7 @@ function syncpriceHTML(p){
 }
 function quickHTMLSheet(p){
   const u=isRent(p)?'元/月':'万';
-  return `<div class="sh-head"><div><h3>${esc(p.name)}${p.addr?' '+esc(p.addr):''}</h3><p>只改最常变的几项，其余请点“编辑”</p></div></div>
+  return `<div class="sh-head"><div><h3>${pNmHTML(p)}</h3><p>只改最常变的几项，其余请点“编辑”</p></div></div>
   <div class="fgrid">
     <label class="fld" for="q_price"><span>挂牌价（${u}）</span><input id="q_price" type="number" inputmode="decimal" step="any" value="${esc(has(p.price)?p.price:'')}"></label>
     <label class="fld" for="q_floor"><span>业主底价（${u}）</span><input id="q_floor" type="number" inputmode="decimal" step="any" value="${esc(has(p.floorPrice)?p.floorPrice:'')}"></label>
@@ -9954,7 +9959,7 @@ document.addEventListener('click',e=>{
       toast(drop?'已保存。价格下调了，可在“匹配”页签里复制降价通知':picked.length?'已更新 '+picked.length+' 项':'已记为跟进');
     }
     else if(a==='ask-more'){(S.askAll=S.askAll||new Set()).add(id);renderSheet(true)}
-    else if(a==='star'){const o=S.items.get(id);if(o){put({...o,star:!o.star});render();toast(o.star?'已取消主推':'已设为主推，会排在列表最前')}}
+    else if(a==='star'){const o=S.items.get(id);if(o){put({...o,star:!o.star});render();const w=o.kind==='c'?'重点':'主推';toast(o.star?'已取消'+w:'已设为'+w+'，会排在列表最前')}}
     else if(a==='star-filter'){S.onlyStar=!S.onlyStar;$('#chips').innerHTML=chipsHTML();renderList()}
     else if(a==='sel-star'){
       const ids=[...S.sel],v=!!el.dataset.v;
