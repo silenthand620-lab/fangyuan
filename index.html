@@ -7270,7 +7270,8 @@ const sGroup=(t,h)=>`<div class="sgrp"><span>${t}</span>${h}</div>`;
 /* 开通码 (user, 2027-01-02): the phone version opens only with a code, so a colleague who leaves can be stopped. The codes are made beforehand, kept only in the user's own account and never in a backup; the web address holds a list of their hashes (codes.json), and a code is stopped by taking its hash off that list. */
 const APP_URL='https://silenthand620-lab.github.io/fangyuan/';
 const codesOf=o=>(Array.isArray(o.list)?o.list:[]).filter(x=>x&&typeof x.c==='string'&&x.c).map(x=>({c:x.c,n:String(x.n||'').trim().slice(0,20),off:x.off?1:0,ts:Number(x.ts)||0}));
-const codeMsg=x=>'房源手账开通码：'+x.c+'\n用手机浏览器打开 '+APP_URL+' ，把这条消息整段粘贴进去就能用，只用输一次。';
+/* On an iPhone the icon on the home screen and Safari keep separate data: the code has to go in where the listings are. */
+const codeMsg=x=>'房源手账开通码：'+x.c+'\n1. 手机主屏幕上有手账图标的，从图标打开。没有的，用手机自带浏览器打开 '+APP_URL+' ，先“添加到主屏幕”，再从图标打开。\n2. 看到输码页，把这条消息整段粘贴进去，只用输一次。没看到输码页的，关掉再打开一次。';
 function saveCodes(){const w={kind:'g',id:'_codes',list:S.codes};store('_codes',w,()=>col.doc('_codes').set(w),'开通码')}
 function codesHTML(){
   const L=S.codes||[],on=L.filter(x=>x.n&&!x.off).sort((a,b)=>b.ts-a.ts),off=L.filter(x=>x.n&&x.off),left=L.filter(x=>!x.n&&!x.off).length,row=x=>`<div class="srow" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:default"><span style="min-width:0"><b style="display:block;color:var(--ink)">${esc(x.n)}</b><small style="font-size:var(--f5);color:var(--muted)">${esc(x.c)}${x.off?' · 已停用':''}</small></span>${x.off?'':`<button class="qb" data-act="code-copy" data-v="${esc(x.c)}">复制</button>`}</div>`;
@@ -10241,10 +10242,10 @@ async function gateHash(c){
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 function gatePage(off,done){
-  const g=document.createElement('div');g.id='gate';
+  const g=document.createElement('div'),tab=navigator.standalone===false;g.id='gate';/* tab: an iPhone browser page, not the icon */
   g.innerHTML=`<div><h1>房源手账</h1><p>${off?'这台手机的开通码已经停用。要继续用，向给你手账的人要新的开通码。':'输入开通码，只用输一次。没有的话，向给你手账的人要。'}</p>
     <textarea id="gt_c" rows="2" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="开通码" placeholder="开通码，或整段消息粘贴进来"></textarea>
-    <p id="gt_m" role="alert" hidden></p><button class="btn pri" id="gt_go">打开</button><p class="note">手机里原来的资料都还在，不会删掉。</p></div>`;
+    <p id="gt_m" role="alert" hidden></p><button class="btn pri" id="gt_go">打开</button><p class="note">${tab?'你现在是在浏览器里打开的。主屏幕上有手账图标的，请从图标打开再输码，原来的资料都在图标那边。':'手机里原来的资料都还在，不会删掉。'}</p></div>`;
   document.body.appendChild(g);document.body.classList.add('gated');
   const say=m=>{const p=$('#gt_m');p.textContent=m;p.hidden=!m},go=$('#gt_go');
   const out=()=>{document.body.classList.remove('gated');g.remove();done()};
