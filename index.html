@@ -1978,15 +1978,53 @@ function fbmHTML(c){
   <div class="foot"><button class="btn" data-act="close">取消</button><button class="btn pri" data-act="fbm-save">保存</button></div>`;
 }
 /* What a client said after seeing a house, kept on both sides. One house or several at once, it is written here only. True when the next follow-up was moved to two days on. */
-function saveView(c,p,{like,dislike,verdict,amt},ts){
-  const pid=p.id,pname=p.name+(p.addr?' '+p.addr:''),bid=amt>0?'客户出价 '+amt+(isRent(p)?'元/月':'万'):'',sum=[like?'喜欢：'+like:'',dislike?'顾虑：'+dislike:'',verdict,bid].filter(Boolean).join('；');
+/* What a viewing settles, however it was written down: the booking is done, the listing's reminder for that day goes, the owner has something to hear, and a keen client is followed up in two days. */
+function viewPatch(c,p,ts,verdict){
   const soon=KEEN.includes(verdict)&&(!c.next||diffDays(c.next)<=0||diffDays(c.next)>2);
   /* The visit set a reminder for that day on the listing too; with the feedback in, it is not overdue tomorrow. */
-  const seen=apptsOf(c).filter(x=>x.pid===pid&&!x.done&&diffDays(x.date)<=0).map(x=>x.date),more=clients().some(x=>x.id!==c.id&&apptsOf(x).some(y=>y.pid===pid&&!y.done&&y.date===p.next));
-  put({...c,offers:amt>0?offersOf(c).concat([{ts,pid,who:'c',amt,note:''}]).slice(-60):offersOf(c),appts:apptsOf(c).map(x=>x.pid===pid&&!x.done&&diffDays(x.date)<=0?{...x,done:true}:x),next:soon?addDays(2):(c.next||''),views:[{ts,pid,pname,pinfo:[p.cat,priceTxt(p),p.district].filter(Boolean).join(' '),like,dislike,verdict}].concat(viewsOf(c)).slice(0,30),logs:[{ts,t:'带看 '+pname+'：'+sum}].concat(c.logs||[])});
-  put({...p,next:p.next&&seen.includes(p.next)&&!more?'':(p.next||''),ofb:ofbStart(p,ts),logs:[{ts,t:'带看 客户 '+c.name+'：'+sum}].concat(p.logs||[])});
-  return soon;
+  const gone=x=>x.pid===p.id&&!x.done&&diffDays(x.date)<=0,seen=apptsOf(c).filter(gone).map(x=>x.date),more=clients().some(x=>x.id!==c.id&&apptsOf(x).some(y=>y.pid===p.id&&!y.done&&y.date===p.next));
+  return {soon,c:{appts:apptsOf(c).map(x=>gone(x)?{...x,done:true}:x),next:soon?addDays(2):(c.next||'')},p:{next:p.next&&seen.includes(p.next)&&!more?'':(p.next||''),ofb:ofbStart(p,ts)}};
 }
+const viewRec=(p,ts,v)=>({ts,pid:p.id,pname:p.name+(p.addr?' '+p.addr:''),pinfo:[p.cat,priceTxt(p),p.district].filter(Boolean).join(' '),...v});
+function saveView(c,p,{like,dislike,verdict,amt},ts){
+  const pid=p.id,pname=p.name+(p.addr?' '+p.addr:''),bid=amt>0?'客户出价 '+amt+(isRent(p)?'元/月':'万'):'',sum=[like?'喜欢：'+like:'',dislike?'顾虑：'+dislike:'',verdict,bid].filter(Boolean).join('；'),d=viewPatch(c,p,ts,verdict);
+  put({...c,...d.c,offers:amt>0?offersOf(c).concat([{ts,pid,who:'c',amt,note:''}]).slice(-60):offersOf(c),views:[viewRec(p,ts,{like,dislike,verdict})].concat(viewsOf(c)).slice(0,30),logs:[{ts,t:'带看 '+pname+'：'+sum}].concat(c.logs||[])});
+  put({...p,...d.p,logs:[{ts,t:'带看 客户 '+c.name+'：'+sum}].concat(p.logs||[])});
+  return d.soon;
+}
+/* A follow-up that says he was shown the place ("带看：采光好，嫌贵", "已带看，考虑中") is a viewing too (user, 2027-01-02). Booked for later, called off or not turned up is not. */
+const VIEWED=/^(?:已经?|刚刚?|今[天日]|昨[天日]|[上下中]午|早上|晚上|\s)*带(?:客户|客人|[他她]们?)?(?:去|来|过去)?看/,VIEW_NOT=/约(?:了|好|在|定)|明[天日]|后天|下周|周末|改天|(?:准备|打算|安排)(?!谈|买|出价|定|签|贷)|取消|没看|改[期天到]|爽约|不来|没来|来不了|不在|没人|进不去|没开门/;
+const viewSaid=t=>{const x=String(t||'').trim(),m=VIEWED.exec(x);return !!m&&!VIEW_NOT.test(x.slice(m[0].length).replace(/^[了过：:\s]+/,'').split(/[，,。；;！!？?\n]/)[0])};
+/* What he liked and minded, in the words of the feedback form; only what is plainly said, the rest stays in the follow-up as written. These words also reach the owner. */
+const VP=(()=>{
+  const g='[^不没唔冇无偏太嫌，,。；;\\s]{0,4}',b='[^不没唔冇无，,。；;\\s]{0,4}',ok='(?:好|靓|不错|满意|喜欢|合适|可以(?!谈|再|商量|少|低|降))',lk='(?:喜欢|中意|钟意|满意)',r=x=>new RegExp(x);
+  return {like:[['采光',r('(?:采光|光线)'+g+'(?:'+ok+'|足|猛)|光猛|够光|明亮|'+lk+g+'(?:采光|光线)')],['户型',r('(?:户型|格局|间隔)'+g+'(?:'+ok+'|方正)|'+lk+g+'(?:户型|格局|间隔)')],['位置',r('(?:位置|地段)'+g+'(?:'+ok+'|方便)|'+lk+g+'(?:位置|地段)')],['价格',r('(?:价格|价钱)'+g+'(?:'+ok+'|合理|便宜|不贵|能接受)')],['装修',r('装修'+g+'(?:'+ok+'|新)|'+lk+g+'装修')],['环境安静',r('环境'+g+'(?:'+ok+'|安静)|(?:^|[^不])安静')],['可入车',r('(?:入车|停车|进车)'+g+'(?:'+ok+'|方便)')],['占地大',r('占地'+g+'大')],['面积够大',r('(?:面积|空间)'+g+'(?:大|宽敞)')],['客厅够大',r('客厅'+g+'(?:大|宽敞)')],['房间够大',r('(?:房间|主卧)'+g+'(?:大|宽敞)')]],
+    dislike:[['价格高',r('(?:价格|价钱|报价)'+b+'(?:高|贵)|(?:太|偏|有点|有些|嫌|觉得|略|稍)贵|贵了')],['位置偏',r('(?:位置|地段)(?:'+b+'(?:偏|差|远)|不(?:好|方便|满意|合适|喜欢))|太偏|离[^不，,。；;\\s]{1,8}远')],['太旧',r('(?:太|有点|有些|比较|偏|很|较|残)旧|旧了|(?:楼龄|房龄)'+b+'(?:大|老|长)')],['采光差',r('(?:采光|光线)(?:'+b+'(?:差|暗|弱)|不(?:好|足|够|行)|一般)|(?:太|有点|有些|偏|比较|很)暗')],['路窄',r('(?:路|巷)'+b+'窄')],['面积小',r('(?:面积|空间|房子)'+b+'小(?!区|孩|朋)|^(?:觉得|嫌)?(?:太|偏|有点|比较)小(?!区|孩|朋|问题|事)')],['客厅小',r('客厅'+b+'小')],['房间小',r('(?:房间|主卧)'+b+'小')],['厨房小',r('厨房'+b+'小')],['面积偏大',r('(?:面积|占地)(?:太|偏|有点)大')],['户型',r('(?:户型|格局)(?:不(?:好|方正|满意|喜欢|合适)|一般|'+b+'差)|不(?:太|是很|怎么|很)?(?:喜欢|满意|中意)'+b+'(?:户型|格局)')],['楼层低',r('楼层'+b+'低')],['楼层高',r('楼层'+b+'高')],['没有电梯',/没有?电梯/],['要大修',/大修|漏水|渗水/],['要重新装修',/(?:要|得|需要)(?:重新|全部)?(?:翻新|装修)/],['太吵',r('(?:太|有点|有些|很|比较|会)吵|(?:^|[^没无冇]|[^没无冇]有)噪音')],['土地性质',/(?:担心|顾虑|怕|介意)[^，,。；;]{0,6}(?:土地|集体|划拨|补地价)/]]};
+})();
+function viewPts(t){
+  const out={like:[],dislike:[]};
+  String(t||'').split(/[，,。；;！!？?\n、]|但是?|不过|就是|可惜/).forEach(x=>{
+    if(!x||/业主|房东|屋主|隔壁|另一套|别的|其他/.test(x))return;
+    x=x.trim();const d=VP.dislike.filter(y=>{const m=y[1].exec(x);return m&&!/[不没唔冇](?:觉得|嫌|认为|会|是|算|怕)?$/.test(x.slice(0,m.index))}).map(y=>y[0]);d.forEach(y=>{if(!out.dislike.includes(y))out.dislike.push(y)});
+    VP.like.forEach(([w,re])=>{const m=re.exec(x);if(m&&!d.length&&!/[不没唔冇](?:太|是很|怎么|很|有|觉得)?$/.test(x.slice(0,m.index))&&!out.like.includes(w))out.like.push(w)});
+  });
+  return {like:out.like.join('、'),dislike:out.dislike.join('、')};
+}
+/* After logBoth has written the words down. o is the page's own item as it was before, to tell whether the agent picked the next date himself. */
+function viewLog(o,text,next,other,dr){
+  const c=S.items.get(o.kind==='c'?o.id:other.id),p=S.items.get(o.kind==='p'?o.id:other.id);if(!c||!p)return null;
+  const ts=Date.now(),pts=viewPts(text),verdict=dr?'不合适':keenSaid(text)?(/很?满意|谈价|谈谈价|想要这/.test(text)&&!/不满意/.test(text)?KEEN[0]:KEEN[1]):/(?:在|再|要|想)考虑|考虑(?:中|一下|下|看看|考虑)|[想要再]再?看/.test(text)&&!/不(?:再|用|想|会)?考虑|不想再看/.test(text)?KEEN[1]:/一般般?(?:$|[，,。；;])|麻麻/.test(text)&&!pts.like&&!pts.dislike?'一般':'';
+  const d=viewPatch(c,p,ts,verdict),own=next!==(o.next||''),vs=viewsOf(c),old=vs.find(v=>v.pid===p.id&&iso(new Date(v.ts))===todayStr()),both=(a,b)=>[...new Set(String(a||'').split(/[、，,；;\s]+/).concat(String(b||'').split('、')).filter(Boolean))].join('、');
+  put({...c,...d.c,next:own&&o.kind==='c'?c.next||'':d.c.next,views:old?vs.map(v=>v===old?{...v,like:both(v.like,pts.like),dislike:both(v.dislike,pts.dislike),verdict:verdict||v.verdict}:v):[viewRec(p,ts,{...pts,verdict})].concat(vs).slice(0,30)});
+  put({...p,...d.p,next:own&&o.kind==='p'?p.next||'':d.p.next});
+  return {soon:d.soon&&!(own&&o.kind==='c'),ofb:ON('views')&&pActive(p)};
+}
+/* The one viewing due by today that the words can only be about. */
+function viewDue(o){
+  const L=o.kind==='c'?apptsOf(o).filter(a=>!a.done&&diffDays(a.date)<=0).map(a=>a.pid):clients().filter(c=>apptsOf(c).some(a=>a.pid===o.id&&!a.done&&diffDays(a.date)<=0)).map(c=>c.id),u=[...new Set(L)].map(i=>S.items.get(i)).filter(x=>x&&!x.deleted);
+  return u.length===1?u[0]:null;
+}
+const viewTail=v=>v?'，也记成一次看房反馈'+(v.soon?'，下次跟进定在两天后':'')+(v.ofb?'，给业主的反馈在待办':''):'';
 function fbmSave(){
   let c=S.items.get(S.sheet.id);if(!c)return;let n=0,soon=false;
   document.querySelectorAll('#sheet [data-fb]').forEach(box=>{
@@ -2162,7 +2200,7 @@ function dealInfo(d){
   }
   /* Taken with it, but over what he pays: what the owner's bottom line says about it. */
   if(!s&&d.to&&fl!=null&&fl<=d.to)hint='底价在他的要求内，可以谈';
-  const dn=c.next&&isActive(c)?diffDays(c.next):null,cdue=dn!=null&&dn<=0;
+  const dn=c.next&&isActive(c)&&!heldByAppt()(c)?diffDays(c.next):null,cdue=dn!=null&&dn<=0;
   /* cg is about the client and is said once per client; pg is about this listing. */
   const cg=(cdue?(dn<0?'跟进逾期 '+(-dn)+' 天':'今天要跟进'):'')||d.gaps.find(x=>/逾期|没联系/.test(x))||'',pg=(s||d.to&&fl==null?d.gaps.find(x=>x==='业主底价没问'):!/还没带看/.test(d.state)&&d.gaps.find(x=>x==='还没约看房'))||'';
   const seen=s||viewsOf(c).some(v=>v.pid===p.id)||/^跟进里记过/.test(d.state);
@@ -3043,7 +3081,8 @@ function todoHTML(){
   const held=heldByAppt(),soon=act.filter(o=>o.next&&diffDays(o.next)>0&&diffDays(o.next)<=7&&!held(o)).sort((a,b)=>a.next<b.next?-1:1);
   const exp=props().filter(p=>pActive(p)&&p.expire&&diffDays(p.expire)<=30).sort((a,b)=>a.expire<b.expire?-1:1);
   const stale=act.filter(o=>o.kind==='c'&&o.stage!=='C'&&!o.next&&Date.now()-lastTouch(o)>=STALE_DAYS*864e5).sort((a,b)=>staleRank(a)-staleRank(b)||lastTouch(a)-lastTouch(b));
-  const ap=openAppts(),deals=liveDeals(),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue().filter(d=>!daiMerged(d)):[],nm=newMatchDue();
+  /* On the day of the viewing the pair stands under 带看安排 only; with the feedback in it is back here (user, 2027-01-02). */
+  const ap=openAppts(),tod=new Set(ap.filter(x=>diffDays(x.a.date)<=0).map(x=>x.c.id+'|'+x.p.id)),deals=liveDeals().filter(d=>!tod.has(d.c.id+'|'+d.p.id)),prog=props().filter(inProg),care=careDue(),ofb=ofbDue(),dd=ON('dai')?daiDue().filter(d=>!daiMerged(d)):[],nm=newMatchDue();
   const inDeal=new Set(deals.map(d=>d.c.id));
   /* One row per listing or client across these groups (user, 2026-12-17): the first group keeps it, the other reasons are written under its label. */
   const also=new Map(),once=(arr,why)=>arr.filter(o=>{if(also.has(o.id)){also.get(o.id).push(why(o));return false}also.set(o.id,[]);return true});
@@ -3313,7 +3352,7 @@ function formHTML(sh){
   ${isP&&!sh.id?`<div><button class="btn" data-act="batch-open">粘贴或口述资料，自动识别录入（可多套）</button></div>`:''}
   ${isP?`<details id="certbox"><summary>房产证自动填写${S.imgMax&&ON('cert')?'：拍照或粘贴文字':'：粘贴文字'}</summary><div class="sec" style="margin-top:8px"><textarea id="cert" rows="5" placeholder="把房产证（不动产权证）上的文字粘贴到这里，如：权利人、坐落、建筑面积、用途等"></textarea><div class="acts"><button class="btn pri" id="certbtn" data-act="cert">识别并填入</button>${S.imgMax&&ON('cert')?'<label class="btn" for="certimg">拍照或选照片识别</label><input id="certimg" type="file" accept="image/*" hidden>':''}</div><p class="note">只填入识别到的项目，已填的内容会被覆盖。价格证上没有，需要自己填。填完请核对。${S.imgMax&&ON('cert')?'照片会发送给 Claude 识别，并占用你账号的用量。':''}</p></div></details>`:''}
   ${!isP&&!sh.id?`<div><button class="btn" data-act="batch-open" data-v="c">有多位要录？批量识别</button></div>`:''}
-  ${!isP?`<details id="cbox"${sh.id?'':' open'}><summary>粘贴或口述客户需求，自动填写</summary><div class="sec" style="margin-top:8px"><textarea id="ctext" rows="3" placeholder="如：陈生 138xxxxxxxx 想买勒流单家，预算300到400万，要可入车，朋友介绍"></textarea><div><button class="btn pri" id="cbtn" data-act="cparse">识别并填入</button></div></div></details>`:''}
+  ${!isP&&!sh.id?`<details id="cbox" open><summary>粘贴或口述客户需求，自动填写</summary><div class="sec" style="margin-top:8px"><textarea id="ctext" rows="3" placeholder="如：陈生 138xxxxxxxx 想买勒流单家，预算300到400万，要可入车，朋友介绍"></textarea><div><button class="btn pri" id="cbtn" data-act="cparse">识别并填入</button></div></div></details>`:''}
   <div class="fgrid" id="g1">${fields.filter(f=>!f.m).map(f=>fieldHTML(f,val(f))+(isP&&!sh.id&&f.k==='addr'?'<div id="estnote" class="w2" hidden></div>':'')).join('')}</div>
   ${`<div class="sec"><b>${isP?'卖点标签（会对外展示，也会用进文案）':'必须满足的条件（用于匹配房源）'}</b><div class="qd" id="tagbox"></div><div class="qd"><input id="f_tagnew" type="text" placeholder="自定义标签，如 带泳池" style="flex:1;min-width:0;padding:7px 10px;min-height:var(--hr);border:1px solid var(--field-b);border-radius:var(--r2);background:var(--field)"><button class="btn" data-act="tagadd">添加</button></div></div>`}
   <details id="morebox"${sh.id?' open':''}><summary>更多信息</summary><div class="fgrid" id="g2">${fields.filter(f=>f.m&&!f.d).map(f=>fieldHTML(f,val(f))).join('')}</div></details>
@@ -5957,11 +5996,14 @@ function localClient(t,opt){
   return r;
 }
 /* A client's must-haves in free text ("要电梯、可入车"); "不要临街" is not one. */
-function clientTagsIn(s){
+function clientTagsIn(s,off){
   const out=[],neg=i=>/[不没无别]/.test(s.slice(Math.max(0,i-3),i));
   CL_TAGS().concat([[CAR_TAG,/车位/],['带电梯',/电梯/],['可入车',/(?:要|想|必须|得)(?:可以|能)?(?:入车|进车|停车)|车(?:要|能|可以)(?:进|入|开)/]]).forEach(([tag,re])=>{
     if(tag==='带租约'||(tag==='近学校'&&!/近学校|学校旁|学校附近/.test(s)))return;
-    const m=re.exec(s);if(m&&!neg(m.index)&&!out.includes(tag))out.push(tag);
+    const m=re.exec(s);if(!m||out.includes(tag))return;
+    /* "电梯不用了", "车位无所谓": said after it. "没电梯的不要" is not that. off: the ones he no longer asks for. */
+    const bf=s.slice(Math.max(0,m.index-4),m.index),aft=/^[^，,。；;\s]{0,3}?(?:不用|不要|不需要|不考虑|不强求|不重要|无所谓|没所谓|有没有|可有可无|随便)/.test(s.slice(m.index+m[0].length))&&!/[没无冇]有?$/.test(bf);
+    if(off?aft||/(?:不用|不要|不需要|不考虑|不强求)(?:带|有|要|近)?$/.test(bf):!aft&&!neg(m.index))out.push(tag);
   });
   return out;
 }
@@ -6476,6 +6518,23 @@ function fixClientParse(t,r){
   if(!r.cVillage)delete r.cVillage;if(!r.oneHouse)delete r.oneHouse;
   return r;
 }
+/* "大良也可以", "还想看看单家": one more, not instead. What is on record stays, except what the same words rule out. */
+function cliAlso(o,r,t){
+  if(!r||typeof r!=='object')return r;
+  const cut=v=>String(v||'').split(/[、，,\s]+/).filter(Boolean),cl=String(t||'').split(/[，,。；;！!？?\n]+/);
+  [['cat','、'],['districts','，']].forEach(([k,j])=>{
+    const a=cut(o[k]),b=cut(r[k]);if(!a.length||!b.length||b.every(x=>a.includes(x)))return;
+    if(!b.some(x=>cl.some(c=>c.includes(x.replace(/房$|街道$|镇$/,''))&&/也(?!不)|还(?:可以|想|要|考虑|能|行)|加上|再加|加多/.test(c))))return;
+    const no=String(r.avoid||'');r[k]=[...new Set(a.filter(x=>!no.includes(x)).concat(b))].join(j);
+  });
+  return r;
+}
+/* The must-haves after these words: what was asked for, with the new ones, without the ones he has let go of. */
+function cliTags(a,r,t){
+  const add=(Array.isArray(r&&r.tags)?r.tags:[]).map(x=>String(x).trim().slice(0,12)).filter(Boolean).slice(0,8),off=clientTagsIn(cnDigits(clientNow(t)),true).filter(x=>!add.includes(x));
+  return normTags(a.filter(x=>!off.includes(x)).concat(add));
+}
+const TXT_ADD=['must','avoid','now','decider','note'];
 async function parseClient(){
   const txt=$('#ctext').value.trim(),btn=$('#cbtn');
   if(!txt){toast('请先粘贴或说出客户资料');$('#ctext').focus();return}
@@ -6488,14 +6547,17 @@ async function parseClient(){
   if(!S.sheet||S.sheet.type!=='form'||S.sheet.kind!=='c'||!$('#cbtn'))return;
   btn.disabled=false;btn.textContent='识别并填入';
   let n=0;
+  /* What was in the box before the first reading is kept; reading again after correcting the words replaces only what the last reading put there. */
+  const sh=S.sheet,B=sh.recB=sh.recB||{},W=sh.recW=sh.recW||{};
   CF.forEach(f=>{
     let v=r[f.k];if(v==null)return;v=String(v).trim();
     if(f.t==='num'||f.n){const m=v.replace(/,/g,'').match(/\d+(\.\d+)?/);if(!m||!Number(m[0]))return;v=m[0]}
     const el=$('#f_'+f.k);if(!v||!el)return;
     if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v))return;
+    if(TXT_ADD.includes(f.k)){const c=el.value.trim();if(c!==W[f.k])B[f.k]=c;const b=B[f.k];v=b?(b.includes(v)?b:b+(f.k==='note'?'\n':'；')+v):v;if(v===c)return;el.value=v;W[f.k]=el.value.trim();n++;return}
     el.value=v;n++;
   });
-  if(Array.isArray(r.tags)){const t=r.tags.map(x=>String(x).trim().slice(0,12)).filter(Boolean).slice(0,8);if(t.length){S.formTags=t;renderTags();n++}}
+  const c0=S.formTags.join();if(c0!==W.tags)B.tags=S.formTags.slice();const t1=cliTags(B.tags||[],r,txt);if(t1.join()!==c0){S.formTags=t1;renderTags();n++}W.tags=S.formTags.join();
   if(n){multiSync();unitLand();applyUnit();$('#morebox').open=true;$('#cbox').open=false}
   toast(n?('已填入 '+n+' 项'+(smart?'':'（'+why+'按简单规则识别）')+'，请核对后保存'):'没有识别到可用信息，请检查内容');
 }
@@ -6641,7 +6703,7 @@ const certOK=o=>o.kind==='p'&&ON('cert')&&S.imgMax;
 const updBtn=o=>isActive(o)?`<div class="acts mact"><button class="qb pri" data-act="call-new" data-id="${esc(o.id)}">通话模式：一页问完</button>${o.kind==='p'?'':`<button class="qb" data-act="upd-new" data-id="${esc(o.id)}">口述或粘贴更新</button>`}</div>`:'';
 /* Client header line: the grade is changed right there. */
 const cSubHTML=(o,V)=>{
-  const g=V?esc(STAGE_TXT[o.stage]||o.stage||''):`<select class="gsel" aria-label="意向等级" data-change="status" data-id="${esc(o.id)}">${C_STAGE.map(x=>`<option value="${x}"${o.stage===x?' selected':''}>${STAGE_TXT[x]}</option>`).join('')}</select>`;
+  const g=V?esc(STAGE_TXT[o.stage]||o.stage||''):`<select class="gsel" aria-label="意向等级" data-change="status" data-id="${esc(o.id)}">${C_STAGE.map(x=>`<option value="${x}"${o.stage===x?' selected':''}>${x==='已成交'&&o.deal==='租房'?'已租到':STAGE_TXT[x]}</option>`).join('')}</select>`;
   return [esc(o.deal||''),g,esc(o.source||'')].filter(Boolean).join(' · ');
 };
 /* One button for both sums; it opens on the one used last, and the page switches between them. */
@@ -6649,7 +6711,7 @@ const calcOf=p=>[taxable(p)?'tax':'',loanable(p)&&pActive(p)?'loan':''].filter(B
 const calcSeg=(p,on)=>calcOf(p).length>1?`<div class="tabs calcseg"><div class="seg">${[['tax','税费'],['loan','首付月供']].map(x=>`<button class="${on===x[0]?'on':''}" data-act="${x[0]}-open" data-id="${esc(p.id)}" aria-selected="${on===x[0]}">${x[1]}</button>`).join('')}</div></div>`:'';
 function detailHTML(o){
   const isP=o.kind==='p',V=S.viewer;
-  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')&&(!isP||pActive(o))?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'取消主推':'设为主推'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>主推</button>`:''}${!isP&&cActive(o)?`<button class="chip" data-act="cwon" data-id="${esc(o.id)}">${o.deal==='租房'?'已租到':'已成交'}</button>`:''}</div>`}</div>`;
+  let h=`<div class="sh-head"><div><h3>${titleHTML(o.name,isP?o.addr:'')}</h3><p>${isP?esc([o.deal,catTxt(o),o.status].filter(Boolean).join(' · ')):cSubHTML(o,V)}</p></div>${V?'':`<div class="hbtns" style="flex:none">${ON('star')&&(!isP||pActive(o))?`<button class="starb${o.star?' on':''}" data-act="star" data-id="${esc(o.id)}" aria-pressed="${o.star?'true':'false'}" aria-label="${o.star?'取消主推':'设为主推'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>主推</button>`:''}</div>`}</div>`;
   const nb=(S.nav||[]).length?S.items.get(S.nav[S.nav.length-1].id):null;
   const foot=`<div class="foot"><button class="btn" data-act="close">${nb?`<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">返回 ${esc(nb.name)}</span>`:'关闭'}</button>${V?'':`<button class="btn pri" data-act="edit" data-id="${esc(o.id)}">编辑</button>`}</div>`;
   if(!isP&&portraitOf(o))h+=`<p class="pf">${esc(portraitOf(o))}</p>`;
@@ -7362,7 +7424,8 @@ function renderSheet(force){
   if(same&&!force&&(S.sheet.type==='form'||S.sheet.type==='dai'||S.sheet.type==='daiForm'||S.sheet.type==='batch'||S.sheet.type==='qlog'||S.sheet.type==='view'||S.sheet.type==='appt'||S.sheet.type==='offer'||S.sheet.type==='quick'||S.sheet.type==='ans'||S.sheet.type==='upd'||S.sheet.type==='flp'||S.sheet.type==='tpl'||S.sheet.type==='call'||S.sheet.type==='inq'||S.sheet.type==='tax'||S.sheet.type==='loan'||S.sheet.type==='route'||S.sheet.type==='fbm'||S.sheet.type==='ct'))return;
   if(same&&!force&&(S.sheet.type==='settings'||S.sheet.type==='codes')&&document.activeElement&&/^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName))return;
   const prevTop=same?sh.scrollTop:0;
-  const lt=same&&$('#lt')?$('#lt').value:'',nbv=same&&$('#nb')?$('#nb').value:'';
+  /* What is being written stays when the page is drawn again (photos come in, the cloud answers): the words, the client or listing they belong to, and the next date. */
+  const lt=same&&$('#lt')?$('#lt').value:'',nbv=same&&$('#nb')?$('#nb').value:'',lk0=same&&$('#lk')?$('#lk').value:'',ld0=same&&$('#ld')&&$('#ld').value!==$('#ld').defaultValue?$('#ld').value:null;
   let html;
   if(S.sheet.type==='detail'){
     const o=S.items.get(S.sheet.id);
@@ -7440,6 +7503,8 @@ function renderSheet(force){
   sc.hidden=false;document.body.classList.add('lock');
   sh.scrollTop=prevTop;
   if(lt&&$('#lt'))$('#lt').value=lt;
+  if(lk0&&$('#lk')&&[...$('#lk').options].some(x=>x.value===lk0))$('#lk').value=lk0;
+  if(ld0!=null&&$('#ld')){$('#ld').value=ld0;syncQd()}
   if(nbv&&$('#nb'))$('#nb').value=nbv;
   if(S.resetTop){sh.scrollTop=0;S.resetTop=false}
 }
@@ -9311,10 +9376,10 @@ const REG_KEYS=['lease','ownerRole','coOwner','garden','src','buyPrice','bank','
 const keyLines=(defs,ks)=>ks.map(k=>{const f=defs.find(d=>d.k===k);return `"${k}": ${f.l}${f.u?'（'+(defs===CF?'买房单位万元，租房单位元/月':'出售单位万元，出租单位元/月')+'）':''}${f.t==='sel'?'，只能是：'+f.o.filter(Boolean).map(x=>(f.ot&&f.ot[x])?x+'（'+f.ot[x]+'）':x).join('、'):f.k==='cat'?'，从 商品房、单家、联排别墅、独栋别墅、出租屋、商业、公寓、写字楼、商铺、厂房、独立厂房、商品厂房、地皮 中选，用、分隔':f.t==='num'?'，只填数字':f.t==='date'?'，格式 YYYY-MM-DD':''}`}).join('\n');
 /* Facts about the building itself that a note can also correct; each only where the listing form shows that field. */
 const UPD_FACTS=['lift','floor','orient','year','land','rooms','halls','baths'];
-const UPD_KEYS={p:['fac','useNow','cat2','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','premium','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS,UPD_FACTS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','amin','amax','lmin','lmax','umax','uno','uprem','uland']};
+const UPD_KEYS={p:['fac','useNow','cat2','price','area','floorPrice','mood','reason','loan','loanAmt','hukou','tax','decoNote','handover','key','keyCode','rent','deco','landType','restrict','premium','buildReq','tradeMode','car','owner','ownerPhone','contact','contactPhone','status'].concat(REG_KEYS,UPD_FACTS),c:['stage','purpose','cat','districts','bmin','bmax','pay','timeline','must','avoid','decider','now','cVillage','oneHouse','quota','landReq','phone','rooms','school','amin','amax','lmin','lmax','umax','uno','uprem','uland']};
 function updPrompt(o,text){
   const defs=o.kind==='p'?PF:CF;
-  const lines=keyLines(defs,UPD_KEYS[o.kind]);
+  const lines=keyLines(defs,UPD_KEYS[o.kind])+(o.kind==='c'?'\n"tags": 必须满足的条件数组，只从这些里选他明确要求的：满二、满五唯一、送车位（说要车位的）、可入车、带电梯、带花园、带露台、近地铁、近学校、近市场、临街、独门独院、带租约、可贷款、包补地价、可报建':'');
   return `下面是房产销售刚了解到的关于一${o.kind==='p'?'套房源（及其业主）':'位客户'}的新情况，是口述或随手记的。请判断它明确更新了哪些资料项，只回复一个 JSON 对象，不要其他文字。
 可以更新的键：
 ${lines}
@@ -9342,7 +9407,7 @@ async function runUpd(){
   if(!text){toast('请先说一段或粘贴内容');return}
   if(!o)return;
   const vch=o.kind==='p'&&SALE(o)?valsNew(o,valsFrom(text)).map(x=>({k:'_val',label:'核价记录',val:x,valTxt:valName(x)+' '+x.v+'万',oldTxt:'加一条',on:true})):[];
-  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?readUpd(text,o):fixClientParse(text,localClient(text,{upd:true,deal:o.deal})),UPD_KEYS[o.kind]).concat(vch);renderSheet(true);return}
+  if(!sampleFn){U.changes=diffChanges(o,o.kind==='p'?readUpd(text,o):cliAlso(o,fixClientParse(text,localClient(text,{upd:true,deal:o.deal})),text),UPD_KEYS[o.kind],text).concat(vch);renderSheet(true);return}
   U.busy=true;renderSheet(true);
   let r=null,err='';
   try{r=await askJson(updPrompt(o,text.slice(0,4000)),{cache:false})}
@@ -9350,7 +9415,7 @@ async function runUpd(){
   U.busy=false;
   if(S.upd!==U||!S.sheet||S.sheet.type!=='upd')return;
   if(err){toast(err);renderSheet(true);return}
-  U.changes=diffChanges(o,o.kind==='c'?fixClientParse(text,r):r,UPD_KEYS[o.kind]).concat(vch);renderSheet(true);
+  U.changes=diffChanges(o,o.kind==='c'?cliAlso(o,fixClientParse(text,r),text):r,UPD_KEYS[o.kind],text).concat(vch);renderSheet(true);
 }
 /* The layout as a note gives it ("改成3房2厅", "3房2厅2卫", "其实是2个卫生间"). Only when it is this very place as it stands: what a client wants, next door, one floor of a house, or what it could be turned into are not. */
 function layUpd(t,p){
@@ -9372,7 +9437,7 @@ function layUpd(t,p){
 const layRaw=p=>(zero(p.rooms)?'单间':has(p.rooms)?p.rooms+'房':'')+(has(p.halls)?p.halls+'厅':'')+(has(p.baths)?p.baths+'卫':'');
 /* A note read by the rules: the layout only from layUpd, which is stricter than the reader for whole listings. */
 const readUpd=(t,p)=>{const r=localListing(t,{upd:true,deal:p.deal,bld:asRentBld(p),area:p.area,cat:p.cat,phone:p.ownerPhone,price:p.price});['rooms','halls','baths'].forEach(k=>{delete r[k]});if(r.premium&&!PF.find(f=>f.k==='premium').show(p.cat,p.deal,r.landType||p.landType))delete r.premium;return Object.assign(r,layUpd(t,p))};
-function diffChanges(o,r,keys){
+function diffChanges(o,r,keys,text){
   const defs=o.kind==='p'?PF:CF,changes=[],rent=isRent(r&&/^(?:出售|出租|买房|租房)$/.test(r.deal||'')?{...o,deal:r.deal}:o);
   if(r&&typeof r==='object'&&!Array.isArray(r))keys.forEach(k=>{
     if(!(k in r)||r[k]==null||k==='fac'&&o.cat!=='厂房'||k==='cat2'&&(isRent(o)||String(r[k]).trim()!==TWIN[o.cat])/* 继承 or 赠与 said again of a place that is part of each, or 赠与 without saying from whom: what is on record says more. */||k==='src'&&(o.src==='部分继承部分赠与'&&/^继承$|赠与$/.test(String(r[k]).trim())&&String(r[k]).trim()!==o.src||o.src==='直系亲属赠与'&&String(r[k]).trim()==='其他赠与'))return;
@@ -9387,6 +9452,7 @@ function diffChanges(o,r,keys){
     const [lab,u]=labUnit(f,rent),show=(x,w)=>f.ot&&f.ot[x]?f.ot[x]:x==null||x===''?'':numU(x,w);
     changes.push({k,label:lab,val:v,valTxt:show(v,u),oldTxt:show(o[k],f.u?(isRent(o)?'元/月':'万'):u),on:true});
   });
+  if(o.kind==='c'&&r&&text!=null){const a=tagsOf(o),b=cliTags(a,r,text);if(b.slice().sort().join()!==a.slice().sort().join())changes.push({k:'tags',label:'必须满足的条件',val:b,valTxt:b.join('、')||'不限',oldTxt:a.join('、'),on:true})}
   return changes;
 }
 /* ---------- message templates: the user's own wording, filled with this client's or listing's details ---------- */
@@ -9492,6 +9558,8 @@ function saveForm(next){
   toast((o.kind==='c'?(hit?'已保存 · 匹配 '+hit+' 套':'已保存'):drop?(hit?'已降价 · '+hit+' 位客户可发降价通知':'已保存降价'):hit?'已保存 · '+hit+' 位客户可能感兴趣':'已保存')+(off?'。用不上的 '+off+' 项已去掉，记在跟进里':''));
 }
 /* One follow-up, written on this record and, when another is linked, on that one too. A price said in it becomes a round of offers; a plain no takes the pair out of matching. */
+/* Saved: the next one starts empty. */
+function logClear(){const k=$('#lk'),d=$('#ld');if(k)k.value='';if(d)d.value=d.defaultValue}
 function logBoth(o,text,next,other){
   o={...o,logs:(o.logs||[]).slice(),next};
   const label=x=>(x.kind==='p'?'房源 ':'客户 ')+x.name+(x.kind==='p'&&x.addr?' '+x.addr:'');
@@ -9707,8 +9775,8 @@ document.addEventListener('click',e=>{
     }
     else if(a==='phrase-go'){
       const cur=S.sheet&&S.items.get(S.sheet.id);if(!cur)return;
-      const d=el.dataset.v,v=el.dataset.p,next=d==='keep'?(cur.next||''):d===''?'':addDays(Number(d)),lk=$('#lk')?$('#lk').value:'',r=logBoth(cur,v,next,lk?S.items.get(lk):null);
-      if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(r.dr?'，这套不再出现在在谈的单和匹配里':'')+(next?'，下次 '+dShow(next):''));
+      const d=el.dataset.v,v=el.dataset.p,next=d==='keep'?(cur.next||''):d===''?'':addDays(Number(d)),lk=$('#lk')?$('#lk').value:'',lo=(lk?S.items.get(lk):null)||(viewSaid(v)?viewDue(cur):null),r=logBoth(cur,v,next,lo),vd=lo&&viewSaid(v)?viewLog(cur,v,next,lo,r.dr):null;
+      logClear();if(S.sheet.type==='qlog')S.sheet=null;render();toast('已记录：'+v+(r.dr?'，这套不再出现在在谈的单和匹配里':'')+(next&&!(vd&&vd.soon)?'，下次 '+dShow(next):'')+viewTail(vd));
     }
     else if(a==='vs-save'){applyCfg({vs:$('#vs').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.vs.length+' 个村居标签')}
     else if(a==='ban-save'){applyCfg({ban:$('#banw').value.split('\n')});saveCfg();renderSheet(true);toast('已保存 '+S.cfg.ban.length+' 个违规词')}
@@ -9819,7 +9887,6 @@ document.addEventListener('click',e=>{
       else{const v=el.dataset.v;put({...o,hurdles:st.filter(x=>x!==v),hurdleOff:HURDLES.some(x=>x[0]===v)&&!off.includes(v)?off.concat([v]):off})}
       render();
     }
-    else if(a==='cwon'){S.sheet={type:'cwon',id};renderSheet(true)}
     else if(a==='cwon-pick')cwonPick(S.sheet.id,el.dataset.p);
     else if(a==='prog-start'){const p=S.items.get(el.dataset.id);if(p){const ct=progStart(p,p.buyer||'',buyLoan(p));if(ct)toast(ct.said)}}
     else if(a==='flp'){const o=S.items.get(el.dataset.id);if(o){S.flp={id:o.id,text:'',r:null,res:null,back:S.sheet?{...S.sheet}:null,top:$('#sheet').scrollTop};S.sheet={type:'flp',id:o.id};renderSheet(true);const t=$('#fp_text');if(t)t.focus()}}
@@ -10077,7 +10144,7 @@ document.addEventListener('click',e=>{
     else if(a==='edit')openForm(S.items.get(id).kind,id);
     else if(a==='save-form'||a==='save-next')saveForm(a==='save-next');
     else if(a==='cert')parseCert();
-    else if(a==='tag'){const t=$('#lt'),v=el.dataset.v+'：';if(!t.value.startsWith(v))t.value=v+t.value.replace(/^(电话|微信|带看|面谈)：/,'');t.focus()}
+    else if(a==='tag'){const t=$('#lt'),v=el.dataset.v+'：';if(!t.value.startsWith(v))t.value=v+t.value.replace(/^(电话|微信|带看|面谈)：/,'');const k=$('#lk'),x=el.dataset.v==='带看'&&k&&!k.value&&S.sheet&&S.items.get(S.sheet.id);if(x){const y=viewDue(x);if(y)k.value=y.id}t.focus()}
     else if(a==='qd'){const v=el.dataset.v;$('#ld').value=v===''?'':addDays(Number(v));syncQd()}
     else if(a==='keen-off'){
       const o=S.items.get(id),x=S.items.get(el.dataset.v);if(!o||!x)return;const c=o.kind==='c'?o:x,p=o.kind==='c'?x:o,m=Number(c.keen&&c.keen[p.id])||0;
@@ -10092,10 +10159,11 @@ document.addEventListener('click',e=>{
       /* "对某某街5号有意向" with no listing picked: when just one is named, it is that one. */
       const kn=!other&&$('#lk')&&keenSaid(text);if(kn){const n=o.kind==='c'?props().filter(p=>pActive(p)&&isRent(p)===(o.deal==='租房')&&logOn(text,p)):clients().filter(c=>cActive(c)&&(c.deal==='租房')===isRent(o)&&String(c.name||'').length>1&&text.includes(c.name));if(n.length===1)other=n[0]}
       if(other&&!text)text='带看';
+      const vw=viewSaid(text);let vn='';if(vw&&!other){const x=viewDue(o);if(x){other=x;vn='（'+x.name+(x.kind==='p'&&x.addr?' '+x.addr:'')+'）'}}
       if(!text&&next===(o.next||'')){toast('写点内容，或选一个下次跟进日期');return}
-      const {pos,dr,sum,kn:kd}=logBoth(o,text,next,other),loose=!other&&$('#lk')&&offersIn(text,o.kind==='p'?isRent(o):o.deal==='租房',o.kind==='p'?o.price:0).length;
-      $('#lt').value='';if(S.sheet.type==='qlog')S.sheet=null;render();
-      toast(pos.length?(auto?'已保存，议价记到“'+auto.name+'”：':'已保存，并记为一轮议价：')+pos.map(x=>(x.who==='c'?'客户出 ':'业主回 ')+x.amt).join('，')+(sum&&sum.lastC!=null&&sum.lastO!=null?sum.lastO>sum.lastC?'，还差 '+r2(sum.lastO-sum.lastC)+sum.u:'，价格谈拢了':''):loose?'已保存。写了价钱但没选'+(o.kind==='p'?'客户':'房源')+'，没有记成议价':dr?'已保存，这套不再出现在在谈的单和匹配里':kd?'已保存，记为有意向'+(kn?'（'+other.name+(other.kind==='p'&&other.addr?' '+other.addr:'')+'）':'')+'，匹配里排最上面，待办“在谈的单”也列出来':kn?'已保存。写了有意向但没选'+(o.kind==='p'?'客户':'房源')+'，匹配里没记上':'已保存');
+      const {pos,dr,sum,kn:kd}=logBoth(o,text,next,other),vd=vw&&other?viewLog(o,text,next,other,dr):null,loose=!other&&$('#lk')&&offersIn(text,o.kind==='p'?isRent(o):o.deal==='租房',o.kind==='p'?o.price:0).length;
+      $('#lt').value='';logClear();if(S.sheet.type==='qlog')S.sheet=null;render();
+      toast((pos.length?(auto?'已保存，议价记到“'+auto.name+'”：':'已保存，并记为一轮议价：')+pos.map(x=>(x.who==='c'?'客户出 ':'业主回 ')+x.amt).join('，')+(sum&&sum.lastC!=null&&sum.lastO!=null?sum.lastO>sum.lastC?'，还差 '+r2(sum.lastO-sum.lastC)+sum.u:'，价格谈拢了':''):loose?'已保存。写了价钱但没选'+(o.kind==='p'?'客户':'房源')+'，没有记成议价':dr?'已保存，这套不再出现在在谈的单和匹配里':vd&&kd?'已保存，记为有意向'+vn:vd?'已保存'+vn:kd?'已保存，记为有意向'+(kn?'（'+other.name+(other.kind==='p'&&other.addr?' '+other.addr:'')+'）':'')+'，匹配里排最上面，待办“在谈的单”也列出来':kn?'已保存。写了有意向但没选'+(o.kind==='p'?'客户':'房源')+'，匹配里没记上':'已保存')+viewTail(vd));
     }
     else if(a==='del'){
       if(S.confirmDel===id){trash(id);S.sheet=null;S.confirmDel=null;S.nav=(S.nav||[]).filter(x=>x.id!==id);const b=S.nav.pop(),x=b&&S.items.get(b.id);if(x&&!x.deleted){S.dtab[x.kind]=b.tab;S.resetTop=true;S.sheet={type:'detail',id:b.id}}render();renderSheet(true);toast('已移到回收站，'+KEEP_DAYS+' 天内可在设置里恢复')}
