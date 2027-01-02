@@ -135,7 +135,7 @@ nav .in.selbar{display:flex;align-items:center;gap:10px;padding:8px 16px}
 .row.hasq{border-bottom:0;padding-bottom:6px}
 .qa{display:flex;gap:8px;padding:0 16px 10px;border-bottom:var(--hair) solid var(--line)}
 .qb{border:0;background:var(--soft);border-radius:var(--r4);padding:5px 14px;font-size:var(--f5);color:var(--accent);text-decoration:none;font-weight:600}
-.fit{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px;border-bottom:var(--hair) solid var(--line)}
+.fit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 0 10px;border-bottom:var(--hair) solid var(--line)}
 .fit span{font-size:var(--f5);line-height:1.4;padding:3px 8px;border-radius:var(--r4);background:var(--soft)}
 .fit.nb{border-bottom:0;padding-bottom:4px}
 .negin{padding:0 0 10px;border-bottom:var(--hair) solid var(--line)}.negin p{margin:2px 0 0}
@@ -570,8 +570,9 @@ small{font-size:var(--f5)}
 #list .row.cl::after{left:56px}
 /* four whole lines at most: a height between two lines leaves the top of the next one showing */
 .row .m.sgm{display:block;overflow:hidden;line-height:1.4;max-height:5.6em}
-.sl{display:inline-block;margin-left:-13px;padding-right:13px}
-.sl>i{display:inline-block;width:13px;text-align:center;font-style:normal}
+/* the indent keeps the second line of a long item inside the box too */
+.sl{display:inline-block;margin-left:-13px;padding:0 13px;text-indent:-13px}
+.sl>i{display:inline-block;width:13px;text-indent:0;text-align:center;font-style:normal}
 /* Listing and client pages: even spacing, so the facts start higher. */
 .sheet[data-type=detail],.sheet[data-type=dai]{gap:12px}
 .sheet[data-type=detail] .dacts{margin-top:0}
@@ -612,6 +613,7 @@ small{font-size:var(--f5)}
 .sgrp{display:flex;flex-direction:column}
 .sgrp>span{font-size:var(--f5);color:var(--muted);padding:6px 0 2px}
 .srow{display:flex;flex-direction:column;justify-content:center;width:100%;min-height:var(--hr);padding:8px 0;border:0;border-top:var(--hair) solid var(--line);background:none;font-family:inherit;text-align:left;cursor:pointer}
+.srow>.qb{flex:none}
 .srow>b{font-size:var(--f3);font-weight:400;line-height:1.35;color:var(--accent)}
 .srow>small{font-size:var(--f5);line-height:1.4;color:var(--muted)}
 .srow>small.warn{color:var(--warn)}
@@ -2017,14 +2019,14 @@ function viewLog(o,text,next,other,dr){
   const d=viewPatch(c,p,ts,verdict),own=next!==(o.next||''),vs=viewsOf(c),old=vs.find(v=>v.pid===p.id&&iso(new Date(v.ts))===todayStr()),both=(a,b)=>[...new Set(String(a||'').split(/[、，,；;\s]+/).concat(String(b||'').split('、')).filter(Boolean))].join('、');
   put({...c,...d.c,next:own&&o.kind==='c'?c.next||'':d.c.next,views:old?vs.map(v=>v===old?{...v,like:both(v.like,pts.like),dislike:both(v.dislike,pts.dislike),verdict:verdict||v.verdict}:v):[viewRec(p,ts,{...pts,verdict})].concat(vs).slice(0,30)});
   put({...p,...d.p,next:own&&o.kind==='p'?p.next||'':d.p.next});
-  return {soon:d.soon&&!(own&&o.kind==='c'),ofb:ON('views')&&pActive(p)};
+  return {rec:ON('views'),soon:d.soon&&!(own&&o.kind==='c'),ofb:ON('views')&&pActive(p)};
 }
 /* The one viewing due by today that the words can only be about. */
 function viewDue(o){
   const L=o.kind==='c'?apptsOf(o).filter(a=>!a.done&&diffDays(a.date)<=0).map(a=>a.pid):clients().filter(c=>apptsOf(c).some(a=>a.pid===o.id&&!a.done&&diffDays(a.date)<=0)).map(c=>c.id),u=[...new Set(L)].map(i=>S.items.get(i)).filter(x=>x&&!x.deleted);
   return u.length===1?u[0]:null;
 }
-const viewTail=v=>v?'，也记成一次看房反馈'+(v.soon?'，下次跟进定在两天后':'')+(v.ofb?'，给业主的反馈在待办':''):'';
+const viewTail=v=>v?(v.rec?'，也记成一次看房反馈':'')+(v.soon?'，下次跟进定在两天后':'')+(v.ofb?'，给业主的反馈在待办':''):'';
 function fbmSave(){
   let c=S.items.get(S.sheet.id);if(!c)return;let n=0,soon=false;
   document.querySelectorAll('#sheet [data-fb]').forEach(box=>{
@@ -2989,7 +2991,7 @@ function linkHTML(p){
   const have=new Set((p.links||[]).concat([p.id])),ph=normTxt(p.ownerPhone),nr=linkNear(p),sc=new Map();
   const cs=props().filter(x=>pActive(x)&&!have.has(x.id)).map(x=>{sc.set(x.id,nr(x));return x}).sort((a,b)=>sc.get(b.id)-sc.get(a.id)||byUpdated(a,b)).slice(0,30);
   return `<div class="sh-head"><div><h3>关联另一个方案</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}（${esc(priceTxt(p))}）</p></div></div>
-  ${cs.length?cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${sc.get(x.id)===4?' · 地址相同':''}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join(''):'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
+  ${cs.length?`<div>${cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${sc.get(x.id)===4?' · 地址相同':''}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join('')}</div>`:'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
   <div class="foot"><button class="btn" data-act="link-back">返回</button></div>`;
 }
 function setLink(aId,bId,on){
@@ -6075,7 +6077,7 @@ function cleanClient(x){
   return o;
 }
 /* Everything recognised is written out on the 核对 page: the usual line first, then each other item with its name, then what is still missing. */
-const BF_SELF=['lift','key','mood','tax','car','loan','hukou','coOwner','auth','inclFurn','mgmt'],
+const BF_SELF=['lift','key','mood','tax','car','loan','hukou','coOwner','mgmt'],
   BF_P=['units','name','addr','deal','cat','fac','rooms','halls','baths','area','land','price','owner','ownerPhone','floor','orient','deco','restrict','status','shared','note'],
   BF_C=['name','phone','deal','stage','purpose','cat','bmin','bmax','districts','rooms','pay','timeline','note'];
 /* A box's name without its unit, and the unit: '供楼余额 万' is 供楼余额 and 万, so a figure reads 20万. */
@@ -6523,9 +6525,9 @@ function cliAlso(o,r,t){
   if(!r||typeof r!=='object')return r;
   const cut=v=>String(v||'').split(/[、，,\s]+/).filter(Boolean),cl=String(t||'').split(/[，,。；;！!？?\n]+/);
   [['cat','、'],['districts','，']].forEach(([k,j])=>{
-    const a=cut(o[k]),b=cut(r[k]);if(!a.length||!b.length||b.every(x=>a.includes(x)))return;
+    const a=cut(o[k]),b=cut(r[k]);if(!a.length||!b.length)return;
     if(!b.some(x=>cl.some(c=>c.includes(x.replace(/房$|街道$|镇$/,''))&&/也(?!不)|还(?:可以|想|要|考虑|能|行)|加上|再加|加多/.test(c))))return;
-    const no=String(r.avoid||'');r[k]=[...new Set(a.filter(x=>!no.includes(x)).concat(b))].join(j);
+    const no=String(r.avoid||'');const m=[...new Set(a.filter(x=>!no.includes(x)).concat(b))];if(m.join()===a.join())delete r[k];else r[k]=m.join(j);
   });
   return r;
 }
