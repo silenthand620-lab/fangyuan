@@ -886,8 +886,8 @@ function certAuto(o,at){
   if(o.kind!=='p'||o.deal==='出租')return null;
   if(/^\d{4}-\d{2}-\d{2}$/.test(o.certDate||'')){
     if(SRC_OLDTIME.includes(o.src))return {over2:'',only5:''};
-    const yrs=(at-new Date(o.certDate+'T00:00:00').getTime())/(365.25*864e5);
-    return {over2:yrs>=2?'是':'否',only5:yrs<5?'否':''};
+    const d=o.certDate.split('-').map(Number),up=n=>at>=new Date(d[0]+n,d[1]-1,d[2]).getTime();
+    return {over2:up(2)?'是':'否',only5:up(5)?'':'否'};
   }
   const c=!o.certDate&&o.note?certIn(o.note,at):{};
   return c.over2?{over2:c.over2,only5:null}:!c.certDate&&c.y?{over2:'',only5:null}:null;
@@ -1221,7 +1221,7 @@ function takeSnap(snap){
 function cleanComps(a){
   return (Array.isArray(a)?a:[]).filter(c=>c&&typeof c.n==='string'&&Number(c.p)>0&&/^\d{4}-\d{2}$/.test(String(c.m||''))).map(c=>({id:String(c.id||'').slice(0,20)||Math.random().toString(36).slice(2,10),n:c.n.trim().slice(0,30),t:String(c.t||'').trim().slice(0,10),p:Math.round(Number(c.p)*100)/100,a:Number(c.a)>0?Math.round(Number(c.a)*100)/100:0,b:c.b==='land'?'land':'area',m:String(c.m),r:String(c.r||'').trim().slice(0,40),ts:Number(c.ts)||0})).filter(c=>c.n.length>=2).slice(-300);
 }
-const cleanList=a=>(Array.isArray(a)?a:[]).map(x=>String(x).trim().slice(0,30)).filter(Boolean).slice(0,12);
+const cleanList=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x).trim().slice(0,30)).filter(Boolean))].slice(0,12);
 function applyCfg(o){if(o&&Array.isArray(o.ban))S.cfg.ban=[...new Set(o.ban.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,100);if(o&&Array.isArray(o.off))S.cfg.off=o.off.filter(x=>typeof x==='string');if(o&&Array.isArray(o.askOff))S.cfg.askOff=o.askOff.filter(x=>typeof x==='string');if(o&&(o.qa==='all'||o.qa==='todo'))S.cfg.qa=o.qa;if(o&&Array.isArray(o.tpl))S.cfg.tpl=o.tpl.filter(x=>x&&typeof x.name==='string'&&typeof x.text==='string'&&x.name&&x.text).map(x=>({name:x.name.slice(0,20),text:x.text.slice(0,600)})).slice(0,20);if(o&&Array.isArray(o.vs))S.cfg.vs=[...new Set(o.vs.map(x=>String(x).trim().slice(0,20)).filter(Boolean))].slice(0,80);if(o&&Array.isArray(o.pp))S.cfg.pp=cleanList(o.pp);if(o&&Array.isArray(o.cp))S.cfg.cp=cleanList(o.cp);if(o&&Array.isArray(o.gone))S.cfg.gone=[...new Set(o.gone.filter(x=>typeof x==='string'&&x))].slice(-500);if(o&&typeof o.me==='string')S.cfg.me=o.me.trim().slice(0,40);if(o&&typeof o.sig==='string')S.cfg.sig=o.sig.trim().slice(0,40);if(o&&typeof o.org==='string')S.cfg.org=o.org.trim().slice(0,40);if(o&&typeof o.yue==='boolean')S.cfg.yue=o.yue;if(o&&Number(o.rate)>0&&Number(o.rate)<20)S.cfg.rate=Number(o.rate);if(o&&o.lr&&typeof o.lr==='object')Object.keys(LOAN_RATE).forEach(k=>{const v=cleanRate(o.lr[k]);if(v)S.cfg.lr={...(S.cfg.lr||{}),[k]:v}});if(o&&Array.isArray(o.comps))S.cfg.comps=cleanComps(o.comps)}
 function loadCfg(){try{applyCfg(JSON.parse(localStorage.getItem('fy_cfg')||'null'))}catch(e){}}
 function saveCfg(){
@@ -1424,7 +1424,7 @@ function certTurn(){
     const a=certAuto(p,p.updated||Date.now()),b=certAuto(p,Date.now());if(!a||!b)return;
     const ch=['over2','only5'].filter(k=>a[k]&&b[k]!=null&&p[k]===a[k]&&b[k]!==a[k]);if(!ch.length)return;
     const o={...p},d=p.certDate&&new Date(p.certDate+'T12:00:00'),yr=ch.includes('over2')?2:5;
-    if(d){d.setFullYear(d.getFullYear()+yr);d.setDate(d.getDate()+1);o.logs=[{ts:Math.min(d.getTime(),Date.now()),t:yr===2?'出证满 2 年了，“是否满 2 年”已改成“是”':'出证满 5 年了，是不是五年唯一要再问一下业主'}].concat(p.logs||[]).sort((x,y)=>(y.ts||0)-(x.ts||0))}
+    if(d){d.setFullYear(d.getFullYear()+yr);o.logs=[{ts:Math.min(d.getTime(),Date.now()),t:yr===2?'出证满 2 年了，“是否满 2 年”已改成“是”':'出证满 5 年了，是不是五年唯一要再问一下业主'}].concat(p.logs||[]).sort((x,y)=>(y.ts||0)-(x.ts||0))}
     put(o,{keep:true});n++;
   });
   return n;
@@ -2598,7 +2598,7 @@ function flGaps(fl){
     '收齐材料':[['签约',3]],'网签':[['签约',3],['收齐材料',0]],'按揭面签':[['签约',7],['网签',2]],
     '业主申请赎证':L?[['按揭面签',0]]:[['网签',0]],[FL_CONSENT]:[['按揭面签',0]],'批贷':[['按揭面签',15]],
     [FL_PAYOFF]:L?[['批贷',5],['业主申请赎证',15]]:[['业主申请赎证',15]],
-    [FL_BOOK]:pay?[[FL_PAYOFF,L?2:7]]:L?[['批贷',3],[FL_CONSENT,3]]:[['网签',7]],
+    [FL_BOOK]:pay?[[FL_PAYOFF,L?2:7],['网签',1]]:L?[['批贷',3],[FL_CONSENT,3]]:[['网签',7]],
     [FL_TR]:[[FL_BOOK,L?7:5]],'领证':[[FL_TR,3]],'银行放款':[[FL_TR,6],['领证',0]],
     '监管资金划给业主':L?[['银行放款',0]]:[[FL_TR,3]],'交楼':L?[['银行放款',3],['监管资金划给业主',0]]:[[FL_TR,3],['监管资金划给业主',0]]
   };
@@ -2939,11 +2939,19 @@ function linkBlock(o){
   if(!ls.length)return '';
   return `<div class="sec"><b>同一地块的其他方案</b>${ls.map(x=>`<div class="row" style="padding:8px 0;border:0"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.landType,specs(x,true),pActive(x)?'':x.status].filter(Boolean).join(' · '))}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></div><div class="qd"><button class="chip" data-act="open" data-id="${esc(x.id)}">打开</button><button class="chip" data-act="link-del" data-id="${esc(o.id)}" data-v="${esc(x.id)}">取消关联</button></div>`).join('')}<div><button class="btn" data-act="link-new" data-id="${esc(o.id)}">${ls.length?'再关联一个方案':'关联另一个方案（如只买一部分 / 整块一起买）'}</button></div></div>`;
 }
+/* How near another listing is to this one: 4 the same address, 3 the same owner, 2 the same estate, 1 the same town (user, 2027-01-02: the other plan of a plot has to come first in the list). */
+function linkNear(p){
+  const ph=normTxt(p.ownerPhone),all=o=>normTxt((o.name||'')+(o.addr||'')).replace(new RegExp('^'+REGION),'').toLowerCase(),dr=o=>{const k=doorKey(o.addr);return /\d/.test(k)?k:''},k0=all(p),e0=estKey(p.name),d0=dr(p),t0=townKey(p);
+  return x=>{
+    const t=townKey(x),far=t0&&t&&t0!==t,est=!far&&!!e0&&estKey(x.name)===e0;
+    return !far&&/\d/.test(k0)&&all(x)===k0||est&&d0&&dr(x)===d0?4:ph&&normTxt(x.ownerPhone)===ph?3:est?2:t0&&t===t0?1:0;
+  };
+}
 function linkHTML(p){
-  const have=new Set((p.links||[]).concat([p.id])),ph=normTxt(p.ownerPhone);
-  const cs=props().filter(x=>pActive(x)&&!have.has(x.id)).sort((a,b)=>((ph&&normTxt(b.ownerPhone)===ph)-(ph&&normTxt(a.ownerPhone)===ph))||((b.district===p.district)-(a.district===p.district))||byUpdated(a,b)).slice(0,30);
+  const have=new Set((p.links||[]).concat([p.id])),ph=normTxt(p.ownerPhone),nr=linkNear(p),sc=new Map();
+  const cs=props().filter(x=>pActive(x)&&!have.has(x.id)).map(x=>{sc.set(x.id,nr(x));return x}).sort((a,b)=>sc.get(b.id)-sc.get(a.id)||byUpdated(a,b)).slice(0,30);
   return `<div class="sh-head"><div><h3>关联另一个方案</h3><p>${esc(p.name)}${p.addr?' '+esc(p.addr):''}（${esc(priceTxt(p))}）</p></div></div>
-  ${cs.length?cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join(''):'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
+  ${cs.length?cs.map(x=>`<button class="row" style="width:100%;text-align:left" data-act="link-pick" data-v="${esc(x.id)}"><span class="mid"><span class="t">${esc(x.name)}${x.addr?'<small>'+esc(x.addr)+'</small>':''}</span><span class="m">${esc([x.cat,x.landType,specs(x,true)].filter(Boolean).join(' · '))}${sc.get(x.id)===4?' · 地址相同':''}${ph&&normTxt(x.ownerPhone)===ph?' · 同一业主':''}</span></span><span class="rt"><b class="price">${esc(priceTxt(x))}</b></span></button>`).join(''):'<p class="note">先把另一个方案录成一套房源，再回来关联。</p>'}
   <div class="foot"><button class="btn" data-act="link-back">返回</button></div>`;
 }
 function setLink(aId,bId,on){
@@ -3635,7 +3643,7 @@ const TAX_TAGS=['满二','满五唯一','包税'],taxTagOff=(p,t)=>asRentBld(p)&
 const noDeco=(p,t)=>p&&asRentBld(p)?String(t).replace(/[^，,。；;！!\n｜|]*(装修|精装|简装|豪装|毛坯|软装|家私|家电|拎包|满二|满2年|满两年|满五|满5年|五年唯一|税费|省税|税少)[^，,。；;！!\n｜|]*[，,；;｜|]?/g,'').replace(/[，,；;｜|]\s*(?=[。！!\n]|$)/gm,'').replace(/^[。，,；;｜|]+/gm,''):t;
 /* The one hard selling point in a few words, for titles, openings and the poster. */
 function hookTitle(p){
-  if(!isRent(p)&&p.rent&&LETTABLE(p.cat))return '月租'+wanTxt(p.rent)+'的'+(asRentBld(p)?'整栋收租楼':p.cat);
+  if(!isRent(p)&&p.rent&&LETTABLE(p.cat))return '月租'+wanTxt(p.rent)+(Number(p.rent)<1e4?'元':'')+'的'+(asRentBld(p)?'整栋收租楼':p.cat);
   const bd=buildable(p);if(bd&&!isRent(p))return '可报建'+wanTxt(bd)+'方的'+p.cat;
   if(tagsOf(p).includes('可入车')&&HOUSE.includes(p.cat))return '车能开到家门口的'+p.cat;
   return '';
@@ -4755,8 +4763,9 @@ function posterData(p){
     else{add(p.land?p.land+'㎡':'','占地面积');add(bd?'可报建'+wanTxt(bd)+'方':'','报建');add(p.landType,'土地性质');add(p.far,'容积率')}
     return {biz:true,label:'顺德'+town(p)+' ｜ '+what,title:ok(hookTitle(p))||town(p)+what,cells:c.filter(x=>x[0]),price,side:ok(p.handover==='随时'?'随时交楼':'')};
   }
-  const tags=tagsOf(p),scene=[tags.includes('可入车')?'车直接开到家门口':'',tags.includes('带院子')||tags.includes('独院')?'周末在自家院子喝茶':'',''].filter(Boolean).slice(0,2).join('，');
-  const chips=tags.filter(t=>!['满二','满五唯一','包税'].includes(t)).concat([p.orient?'朝'+p.orient:'',FLAT.includes(p.cat)?(p.area?p.area+'㎡':''):(p.land?'占地'+p.land+'㎡':'')]).filter(Boolean).slice(0,3).map(ok).filter(Boolean);
+  /* The size first, as it has to be stated; the car once, whether in the title, the line under it or the chips. */
+  const tags=pubTags(p),car=/车/.test(hookTitle(p)),scene=[tags.includes('可入车')&&!car?'车直接开到家门口':'',tags.includes('带院子')||tags.includes('独院')?'周末在自家院子喝茶':''].filter(Boolean).join('，');
+  const chips=[FLAT.includes(p.cat)?(p.area?p.area+'㎡':''):(p.land?'占地'+p.land+'㎡':'')].concat(tags.filter(t=>!['满二','满五唯一','包税'].includes(t)&&!(t==='可入车'&&(car||scene.includes('车')))),p.orient?'朝'+p.orient:'').filter(Boolean).slice(0,3).map(ok).filter(Boolean);
   const title=ok(hookTitle(p))||(p.rooms?(p.rooms>=4?(CN_NUM[p.rooms]||p.rooms)+'个房间，一家人住得开':(CN_NUM[p.rooms]||p.rooms)+'房'+p.cat):town(p)+p.cat);
   return {biz:false,label:'顺德'+town(p)+' · '+p.cat,title,sub:ok(scene),chips,price};
 }
@@ -6920,7 +6929,8 @@ function icsOf(list){
   const sorted=list.slice().sort((x,y)=>(x.a.date+(x.a.time||''))<(y.a.date+(y.a.time||''))?-1:1);
   sorted.forEach((x,i)=>{
     const {c,p,a}=x,addr=String(p.addr||''),dist=String(p.district||'');
-    const loc=addr?(dist&&!addr.includes(town(p)||dist)?dist+' ':'')+addr:(dist||p.name||'');
+    /* The name box holds the estate or the whole address, the other one only the door number: both are needed to find the way. */
+    const nm=String(p.name||''),at=(nm&&!addr.includes(nm)?nm:'')+addr,loc=(dist&&!at.includes(town(p)||dist)?dist+' ':'')+at||dist;
     const own=String(p.ownerPhone||'').trim(),ct=String(p.contactPhone||'').trim();
     const desc=['客户 '+c.name+(c.phone?' '+c.phone:''),'房源 '+p.name+(has(p.price)?' '+priceTxt(p):''),own?'业主 '+own:'',ct&&ct!==own?'联系人 '+ct:''].filter(Boolean).join('\n');
     const prev=sorted[i-1],chain=prev&&prev.a.date===a.date&&prev.c.id===c.id&&prev.a.time&&a.time;
@@ -9712,6 +9722,8 @@ document.addEventListener('click',e=>{
     else if(a==='appt-skip'){
       const c=S.items.get(el.dataset.c);if(!c)return;
       put({...c,appts:apptsOf(c).map(x=>x.pid===el.dataset.p&&x.date===el.dataset.d&&!x.done?{...x,done:true,skipped:true}:x)});
+      /* The viewing had set the listing's reminder for that day; the client stays on it, to make another date. */
+      const p=S.items.get(el.dataset.p);if(p&&p.next===el.dataset.d&&!inProg(p)&&!clients().some(x=>apptsOf(x).some(y=>y.pid===p.id&&!y.done&&y.date===p.next)))put({...p,next:''});
       render();toast('已从带看安排里移除');
     }
     else if(a==='ans'){const o=S.items.get(id),e2=(el.dataset.k==='p'?ASKP:ASK)[Number(el.dataset.i)];if(!o||!e2)return;S.formTags=tagsOf(o).slice();S.sheet={type:'ans',id,q:askT(e2,o),keys:askKeys(e2,o)};renderSheet(true)}
@@ -9826,7 +9838,7 @@ document.addEventListener('click',e=>{
     else if(a==='loandoc'){const o=S.items.get(el.dataset.id),sd=el.dataset.side==='o'?'o':'b',gh=el.dataset.kind==='gh';if(o){const nm=String((o.kind==='c'?o.name:o.kind==='d'?(sd==='o'?o.from:o.to):sd==='o'?o.owner:(ctCfParty(o,'b')||{}).n)||'').trim();copyOut(gh?ghDocText(sd,nm,o.kind==='p'?o:daiP(o),cwOf(o.kind==='p'?o:daiP(o))||o.kind==='d'&&o.cw||''):loanDocText(sd,nm),'已复制'+(sd==='b'?'买方':'卖方')+'的'+(gh?'过户':'按揭')+'资料，可以粘贴到微信')}}
     else if(a==='prog-copy'){const p=S.items.get(el.dataset.id);if(p)copyOut(progText(p),'已复制进度消息')}
     else if(a==='ph-save'){const o=S.sheet&&S.items.get(S.sheet.id);if(o){toast('正在准备照片…');savePhotosOf(o.id)}}
-    else if(a==='poster'){const o=S.sheet&&S.items.get(S.sheet.id);if(o&&!pActive(o)){toast('已成交或已下架的房源不再做推广');return}runPoster()}
+    else if(a==='poster'){const o=S.sheet&&S.items.get(S.sheet.id);if(o&&!pActive(o)){toast('已成交或已下架的房源不再做推广');return}if(o&&!(Number(o.price)>0)){toast('先填好价格再生成海报');return}runPoster()}
     else if(a==='sph'){const o=S.sheet&&S.items.get(S.sheet.id);if(o&&pActive(o)){const on=!(S.sph&&S.sph.id===o.id);S.sph=on?{id:o.id,key:'',url:''}:null;renderSheet(true);if(on)sphShow()}}
     else if(a==='sph-save'){if(sphStore()){renderSheet(true);const m=sphData(S.items.get(S.sheet.id)).miss;toast(m.length?'已保存，还缺'+m.map(x=>x[1]).join('、'):'已生成')}}
     else if(a==='sph-pre'){const o=S.sheet&&S.items.get(S.sheet.id);if(o){sphStore({pre:o.pre==='是'?'':'是'});renderSheet(true)}}
